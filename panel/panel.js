@@ -8,7 +8,8 @@
   var estado = { orden: "sugerido", dir: -1, queHacer: "" };
   var $ = function (s) { return document.querySelector(s); };
   var fmt = new Intl.NumberFormat("es-CL");
-  var COLOR_CAT = { A: "var(--serie-a)", B: "var(--serie-b)", C: "var(--serie-c)", D: "var(--serie-d)" };
+  var COLOR_CAT = { A: "var(--serie-a)", B: "var(--serie-b)", C: "var(--serie-c)", D: "var(--serie-d)", "Sin categoría": "var(--serie-sin)" };
+  var SIN_MOVIMIENTO = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var CATEGORIAS = ["A", "B", "C", "D"];
   var CLASES = ["Recurrente", "Esporádica", "Estacional", "Sin venta neta"];
   var ORDEN_QUE_HACER = ["Reponer hasta el nivel objetivo", "Reponer lo vendido en cada embarque", "Un pedido al año antes de septiembre",
@@ -33,6 +34,7 @@
     document.querySelectorAll(".vista").forEach(function (s) { s.hidden = s.dataset.vista !== v; });
     document.querySelectorAll(".pestanas a").forEach(function (a) { a.setAttribute("aria-selected", String(a.dataset.vista === v)); });
     window.scrollTo(0, 0);
+    if (D && v === "analisis") animarAnalisis();
   }
   window.addEventListener("hashchange", mostrarVista);
 
@@ -366,7 +368,8 @@
       filas.map(function (c) {
         return "<tr" + (c.categoria === "Total" ? ' class="fila-total"' : "") + "><td>" + (COLOR_CAT[c.categoria] ? claveCat(c.categoria) : esc(c.categoria)) + "</td><td>" + esc(c.criterio) +
           '</td><td class="num">' + fmt.format(c.titulos) + '</td><td class="num">' + fmt.format(c.con_existencias) + '</td><td class="num">' + fmt.format(c.ejemplares) +
-          '</td><td class="num">$' + fmt.format(c.valor_pvp) + '</td><td class="num">' + (c.pct_valor * 100).toFixed(1).replace(".", ",") + " %</td></tr>";
+          '</td><td class="num">$' + fmt.format(c.valor_pvp) + '</td><td class="num">' + (c.pct_valor * 100).toFixed(1).replace(".", ",") + " %" +
+          (COLOR_CAT[c.categoria] ? '<span class="mini-barra"><i style="width:' + Math.round(c.pct_valor * 100) + "%;background:" + COLOR_CAT[c.categoria] + '"></i></span>' : "") + "</td></tr>";
       }).join("") + "</tbody></table>";
   }
 
@@ -384,26 +387,199 @@
   }
 
   function pintarTiles() {
+    // [título, texto, nota, número a animar, prefijo, gráfico que abre]
     var tiles = [
-      ["Ejemplares en bodega", fmt.format(valor("Ejemplares en bodega"))],
-      ["Valor en bodega a precio de lista", "$" + fmt.format(valor("Valor en bodega a precio de lista"))],
-      ["Ejemplares en consignación", fmt.format(valor("Ejemplares en consignación"))],
-      ["Títulos en cero", fmt.format(valor("Títulos en cero")) + " de " + fmt.format(valor("Títulos en catálogo"))],
-      ["Títulos A / B / C / D / sin categoría", valor("Títulos A / B / C / D / sin categoría")],
-      ["Títulos A sin existencias", fmt.format(valor("Títulos A sin existencias")), notaASinExistencias()],
-      ["Nivel objetivo S, suma", fmt.format(valor("Nivel objetivo S, suma (A que se reponen)"))],
-      ["Nivel de servicio (criterio)", valor("Nivel de servicio (criterio)")],
+      ["Ejemplares en bodega", fmt.format(valor("Ejemplares en bodega")), "", +valor("Ejemplares en bodega"), "", "ejemplares"],
+      ["Valor en bodega a precio de lista", "$" + fmt.format(valor("Valor en bodega a precio de lista")), "", +valor("Valor en bodega a precio de lista"), "$", "valor"],
+      ["Ejemplares en consignación", fmt.format(valor("Ejemplares en consignación")), "", +valor("Ejemplares en consignación"), ""],
+      ["Títulos en cero", fmt.format(valor("Títulos en cero")) + " de " + fmt.format(valor("Títulos en catálogo")), "", +valor("Títulos en cero"), "", "cero"],
+      ["Títulos A / B / C / D / sin categoría", valor("Títulos A / B / C / D / sin categoría"), "", null, "", "titulos"],
+      ["Títulos A sin existencias", fmt.format(valor("Títulos A sin existencias")), notaASinExistencias(), +valor("Títulos A sin existencias"), ""],
+      ["Nivel objetivo S, suma", fmt.format(valor("Nivel objetivo S, suma (A que se reponen)")), "", +valor("Nivel objetivo S, suma (A que se reponen)"), ""],
+      ["Nivel de servicio (criterio)", String(valor("Nivel de servicio (criterio)")).replace(/(\d)\s*%/, "$1 %")],
     ];
     var V = D.ventas || {};
     if (V.filas) {
-      tiles.push(["Ventas anotadas con descuento (12 meses)", Math.round(V.pct_con_descuento * 100) + " %"]);
-      tiles.push(["Descuento promedio cuando hay", Math.round(V.descuento_promedio * 100) + " %"]);
-      tiles.push(["Ejemplares pedidos que no había (12 meses)", fmt.format(V.unidades_perdidas)]);
+      tiles.push(["Ventas anotadas con descuento (12 meses)", Math.round(V.pct_con_descuento * 100) + " %", "", Math.round(V.pct_con_descuento * 100), "", "", " %"]);
+      tiles.push(["Descuento promedio cuando hay", Math.round(V.descuento_promedio * 100) + " %", "", Math.round(V.descuento_promedio * 100), "", "", " %"]);
+      tiles.push(["Ejemplares pedidos que no había (12 meses)", fmt.format(V.unidades_perdidas), "", +V.unidades_perdidas, ""]);
     }
     $("#tiles").innerHTML = tiles.map(function (t) {
-      return '<div class="tile"><div class="tile-valor">' + esc(t[1]) + '</div><div class="tile-titulo">' + esc(t[0]) + "</div>" +
-        (t[2] ? '<div class="tile-nota">' + esc(t[2]) + "</div>" : "") + "</div>";
+      var largo = String(t[1]).length > 9 ? " tile-largo" : "", ancho = String(t[1]).length > 14 ? " tile-ancho" : "";
+      var clic = t[5] ? ' tile-clic" role="button" tabindex="0" data-torta="' + t[5] + '" title="Ver el gráfico' : "";
+      var num = t[3] != null && isFinite(t[3]) && (t[1] === fmt.format(t[3]) || t[1] === "$" + fmt.format(t[3]) || /^\d+ %$/.test(t[1]) || /^\d+ de /.test(t[1]))
+        ? ' data-n="' + t[3] + '" data-pre="' + (t[4] || "") + '" data-suf="' + (t[6] || "") + '" data-resto="' + esc(/^\d+ de /.test(t[1]) ? t[1].replace(/^\d+/, "") : "") + '"' : "";
+      return '<div class="tile' + largo + ancho + clic + '"><div class="tile-valor"' + num + ">" + esc(t[1]) + '</div><div class="tile-titulo">' + esc(t[0]) + "</div>" +
+        (t[2] ? '<div class="tile-nota">' + esc(t[2]) + "</div>" : "") + (t[5] ? '<div class="tile-ver">Ver gráfico ›</div>' : "") + "</div>";
     }).join("");
+    $("#tiles").querySelectorAll(".tile-clic").forEach(function (tile) {
+      var abrir = function () { abrirTorta(tile.dataset.torta); };
+      tile.addEventListener("click", abrir);
+      tile.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); abrir(); } });
+    });
+  }
+
+  // ---------- Animación de las cifras ----------
+  function contar(nodo) {
+    var n = +nodo.dataset.n, pre = nodo.dataset.pre || "", suf = nodo.dataset.suf || "", resto = nodo.dataset.resto || "";
+    if (SIN_MOVIMIENTO) { nodo.textContent = pre + fmt.format(n) + suf + resto; return; }
+    var t0 = null, dur = 750;
+    function paso(ts) {
+      if (t0 == null) t0 = ts;
+      var p = Math.min(1, (ts - t0) / dur), e = 1 - Math.pow(1 - p, 3);
+      nodo.textContent = pre + fmt.format(Math.round(n * e)) + suf + resto;
+      if (p < 1) requestAnimationFrame(paso);
+    }
+    requestAnimationFrame(paso);
+  }
+
+  function animarAnalisis() {
+    document.querySelectorAll("#tiles .tile-valor[data-n]").forEach(contar);
+    animarTorta($("#torta-categorias"));
+    var barras = document.querySelectorAll("#tabla-categorias .mini-barra i");
+    barras.forEach(function (b) { b.style.animation = "none"; void b.offsetWidth; b.style.animation = ""; });
+  }
+
+  // =====================================================================
+  // GRÁFICO DE TORTA (anillo) POR CATEGORÍA
+  // =====================================================================
+  var MEDIDAS = [
+    { id: "titulos", nombre: "Títulos", unidad: "títulos" },
+    { id: "ejemplares", nombre: "Ejemplares en bodega", unidad: "ejemplares" },
+    { id: "valor", nombre: "Valor en bodega", unidad: "" },
+    { id: "cero", nombre: "Títulos en cero", unidad: "títulos" },
+  ];
+
+  function categoriaDe(t) { return CATEGORIAS.indexOf(t.categoria_gestion) >= 0 ? t.categoria_gestion : "Sin categoría"; }
+
+  // Porciones de una medida: [{clave, valor, criterio, lista}]
+  function porciones(medida) {
+    var filas = (D.categorias || []).filter(function (c) { return CATEGORIAS.indexOf(c.categoria) >= 0; });
+    var total = (D.categorias || []).find(function (c) { return c.categoria === "Total"; }) || {};
+    var campo = { titulos: "titulos", ejemplares: "ejemplares", valor: "valor_pvp" }[medida];
+    var lista = function (k, filtro) {
+      return D.titulos.filter(function (t) { return categoriaDe(t) === k && (!filtro || filtro(t)); });
+    };
+    var conStock = function (t) { return t.bodega > 0; };
+    var out;
+    if (medida === "cero") {
+      out = CATEGORIAS.concat(["Sin categoría"]).map(function (k) {
+        var l = lista(k, function (t) { return t.bodega <= 0; });
+        return { clave: k, valor: l.length, criterio: "", lista: l };
+      });
+    } else {
+      out = filas.map(function (c) {
+        return { clave: c.categoria, valor: c[campo], criterio: c.criterio, lista: lista(c.categoria, medida === "titulos" ? null : conStock) };
+      });
+      var resto = (total[campo] || 0) - out.reduce(function (a, p) { return a + p.valor; }, 0);
+      if (resto > 0) out.push({ clave: "Sin categoría", valor: resto, criterio: "Todavía sin categoría de gestión", lista: lista("Sin categoría", medida === "titulos" ? null : conStock) });
+    }
+    return out.filter(function (p) { return p.valor > 0; });
+  }
+
+  function textoMedida(medida, v) {
+    return medida === "valor" ? "$" + fmt.format(v) : fmt.format(v);
+  }
+
+  var R = 15.9155;  // circunferencia 100: los largos de arco son porcentajes
+  function anillo(items, medida, total, onClic) {
+    var svg = el("svg", { viewBox: "0 0 42 42", role: "img", class: "anillo", "aria-label": "Reparto por categoría" });
+    svg.appendChild(el("circle", { cx: 21, cy: 21, r: R, fill: "none", class: "anillo-fondo", "stroke-width": 6 }));
+    var acum = 0;
+    items.forEach(function (p) {
+      var pct = p.valor / total * 100, hueco = items.length > 1 ? Math.min(0.7, pct * 0.2) : 0;
+      var c = el("circle", { cx: 21, cy: 21, r: R, fill: "none", class: "trozo", "data-clave": p.clave, stroke: COLOR_CAT[p.clave] || "var(--serie-d)",
+        "stroke-width": 6, "data-largo": Math.max(0, pct - hueco).toFixed(3), "data-desde": acum.toFixed(3),
+        "stroke-dasharray": SIN_MOVIMIENTO ? Math.max(0, pct - hueco).toFixed(3) + " 100" : "0 100", "stroke-dashoffset": (25 - acum).toFixed(3) });
+      c.setAttribute("tabindex", "0");
+      c.setAttribute("aria-label", p.clave + ": " + textoMedida(medida, p.valor) + " (" + Math.round(pct) + " %)");
+      c.addEventListener("mousemove", function (ev) {
+        mostrarTip("<strong>" + esc(p.clave) + "</strong>" + textoMedida(medida, p.valor) + " · " + (pct < 1 ? "<1" : Math.round(pct)) + " %", ev);
+      });
+      c.addEventListener("mouseleave", ocultarTip);
+      c.addEventListener("click", function () { onClic(p.clave); });
+      c.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); onClic(p.clave); } });
+      svg.appendChild(c);
+      acum += pct;
+    });
+    var tn = el("text", { x: 21, y: 21.2, "text-anchor": "middle", class: "anillo-total" });
+    tn.textContent = textoMedida(medida, total);
+    tn.setAttribute("font-size", tn.textContent.length <= 5 ? 6.2 : tn.textContent.length <= 8 ? 4.6 : 3.5);
+    var tl = el("text", { x: 21, y: 25.6, "text-anchor": "middle", class: "anillo-sub" });
+    tl.textContent = medida === "valor" ? "a precio de lista" : (MEDIDAS.filter(function (m) { return m.id === medida; })[0].unidad);
+    svg.appendChild(tn);
+    svg.appendChild(tl);
+    return svg;
+  }
+
+  function pintarTorta(cont, medida, elegida) {
+    var items = porciones(medida);
+    var total = items.reduce(function (a, p) { return a + p.valor; }, 0) || 1;
+    var m = MEDIDAS.filter(function (x) { return x.id === medida; })[0];
+    cont.dataset.medida = medida;
+    cont.innerHTML = '<div class="torta-tabs" role="group" aria-label="Qué medir">' + MEDIDAS.map(function (x) {
+      return '<button type="button" class="chip" data-medida="' + x.id + '" aria-pressed="' + (x.id === medida) + '">' + esc(x.nombre) + "</button>";
+    }).join("") + '</div><div class="torta-cuerpo"><div class="torta-svg"></div><ul class="torta-leyenda"></ul></div><div class="torta-lista" hidden></div>';
+    cont.querySelectorAll(".torta-tabs .chip").forEach(function (b) {
+      b.addEventListener("click", function () { pintarTorta(cont, b.dataset.medida); animarTorta(cont); });
+    });
+    var seleccionar = function (clave) {
+      cont.querySelectorAll(".torta-leyenda li").forEach(function (li) { li.classList.toggle("sel", li.dataset.clave === clave); });
+      cont.querySelectorAll(".trozo").forEach(function (c) { c.classList.toggle("sel", c.dataset.clave === clave); c.classList.toggle("opaco", c.dataset.clave !== clave); });
+      var p = items.filter(function (x) { return x.clave === clave; })[0], caja = cont.querySelector(".torta-lista");
+      if (!p) return;
+      var lista = p.lista.slice().sort(function (a, b) { return (medida === "cero" || medida === "titulos" ? b.tasa_mensual - a.tasa_mensual : b.bodega - a.bodega); });
+      caja.hidden = false;
+      caja.innerHTML = "<h4>" + esc(clave) + " · " + lista.length + " " + (lista.length === 1 ? "título" : "títulos") + "</h4><ul class=\"lista-simple\">" +
+        lista.slice(0, 60).map(function (t) {
+          return '<li data-id="' + esc(t.id) + '">' + esc(t.titulo) + " <small>" + (medida === "cero" || medida === "titulos" ? esc(t.que_hacer || "") : fmt.format(t.bodega) + " en bodega") + "</small></li>";
+        }).join("") + (lista.length > 60 ? "<li><small>y " + (lista.length - 60) + " más…</small></li>" : "") + "</ul>";
+      caja.querySelectorAll("li[data-id]").forEach(function (li) {
+        li.addEventListener("click", function () { var d = $("#detalle"); if (d.open) d.close(); abrirDetalle(li.dataset.id); });
+      });
+    };
+    cont.querySelector(".torta-svg").appendChild(anillo(items, medida, total, seleccionar));
+    cont.querySelector(".torta-leyenda").innerHTML = items.map(function (p) {
+      var pct = p.valor / total * 100;
+      return '<li data-clave="' + esc(p.clave) + '" tabindex="0"><i style="background:' + (COLOR_CAT[p.clave] || "var(--serie-d)") + '"></i><span class="ley-nombre"><b>' + esc(p.clave) + "</b>" +
+        (p.criterio ? "<small>" + esc(p.criterio) + "</small>" : "") + '</span><span class="ley-valor">' + textoMedida(medida, p.valor) +
+        "<small>" + (pct < 1 ? "<1" : Math.round(pct)) + " %</small></span></li>";
+    }).join("");
+    cont.querySelectorAll(".torta-leyenda li").forEach(function (li) {
+      li.addEventListener("click", function () { seleccionar(li.dataset.clave); });
+      li.addEventListener("keydown", function (ev) { if (ev.key === "Enter") seleccionar(li.dataset.clave); });
+      li.addEventListener("mouseenter", function () {
+        cont.querySelectorAll(".trozo").forEach(function (c) { c.classList.toggle("opaco", c.dataset.clave !== li.dataset.clave); });
+      });
+      li.addEventListener("mouseleave", function () {
+        var sel = cont.querySelector(".torta-leyenda li.sel");
+        cont.querySelectorAll(".trozo").forEach(function (c) { c.classList.toggle("opaco", !!sel && c.dataset.clave !== sel.dataset.clave); });
+      });
+    });
+    if (elegida) seleccionar(elegida);
+  }
+
+  // Los trozos se dibujan creciendo desde cero
+  function animarTorta(cont) {
+    if (!cont) return;
+    var trozos = cont.querySelectorAll(".trozo");
+    if (SIN_MOVIMIENTO) return;
+    trozos.forEach(function (c) { c.style.transition = "none"; c.style.strokeDasharray = "0 100"; });
+    void cont.offsetWidth;
+    requestAnimationFrame(function () {
+      trozos.forEach(function (c, i) {
+        c.style.transition = "stroke-dasharray .8s cubic-bezier(.2,.7,.2,1) " + (i * 0.09) + "s, stroke-width .15s, opacity .15s";
+        c.style.strokeDasharray = c.dataset.largo + " 100";
+      });
+    });
+  }
+
+  function abrirTorta(medida) {
+    var m = MEDIDAS.filter(function (x) { return x.id === medida; })[0] || MEDIDAS[0];
+    $("#detalle-contenido").innerHTML = '<h3>Cómo se reparte por categoría</h3><p class="sub">Clic en un trozo o en la leyenda para ver esos libros.</p><div class="torta" id="torta-modal"></div>';
+    pintarTorta($("#torta-modal"), m.id);
+    $("#detalle").showModal();
+    animarTorta($("#torta-modal"));
   }
 
   function pintarDispersion() {
@@ -531,9 +707,11 @@
     pintarLibros();
     pintarTiles();
     pintarCategorias();
+    pintarTorta($("#torta-categorias"), "titulos");
     pintarDispersion();
     pintarMatriz();
     pintarTecnica();
+    if ((location.hash || "") === "#analisis") animarAnalisis();
   }
 
   function errorCarga(texto) {
