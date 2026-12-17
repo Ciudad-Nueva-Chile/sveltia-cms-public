@@ -17,7 +17,7 @@
   --serie-b: #eb6834;
   --serie-c: #1baf7a;
   --serie-d: #8b8485;   /* D: sin movimiento, gris */
-  --serie-sin: #d3ccc7;  /* sin categoría, gris claro */
+  --serie-sin: #8e5fbf;  /* sin categoría: violeta, para que no parezca un trozo vacío */
   --secuencial: 42, 120, 214;
   /* Estados (reservados, siempre con texto) */
   --bien: #1e7a45;
@@ -35,7 +35,7 @@
     --texto: #f3f0ee; --texto-2: #c3bdbb; --texto-3: #958e8c;
     --fondo: #141213; --superficie: #1c1a1b; --borde: #332f30; --grilla: #2a2728;
     --acento-claro: #3a1418;
-    --serie-a: #3987e5; --serie-b: #d95926; --serie-c: #199e70; --serie-d: #958e8c; --serie-sin: #4a4546;
+    --serie-a: #3987e5; --serie-b: #d95926; --serie-c: #199e70; --serie-d: #958e8c; --serie-sin: #a583d6;
     --secuencial: 57, 135, 229;
     --bien: #5cc98a; --atencion: #e0a93a; --grave: #ff8a80;
     --barra-llena: #c3bdbb; --tip-fondo: #f3f0ee; --tip-texto: #1f1d1e; --etiqueta-texto: #ffb3b8;
@@ -46,7 +46,7 @@
   --texto: #f3f0ee; --texto-2: #c3bdbb; --texto-3: #958e8c;
   --fondo: #141213; --superficie: #1c1a1b; --borde: #332f30; --grilla: #2a2728;
   --acento-claro: #3a1418;
-  --serie-a: #3987e5; --serie-b: #d95926; --serie-c: #199e70; --serie-d: #958e8c; --serie-sin: #4a4546;
+  --serie-a: #3987e5; --serie-b: #d95926; --serie-c: #199e70; --serie-d: #958e8c; --serie-sin: #a583d6;
   --secuencial: 57, 135, 229;
   --bien: #5cc98a; --atencion: #e0a93a; --grave: #ff8a80;
   --barra-llena: #c3bdbb; --tip-fondo: #f3f0ee; --tip-texto: #1f1d1e; --etiqueta-texto: #ffb3b8;
