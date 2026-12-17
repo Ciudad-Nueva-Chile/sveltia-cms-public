@@ -77,11 +77,13 @@ h2 { font-size: 1.3rem; margin: 0 0 4px; }
 
 /* Tiles */
 .fuente-envio { display: block; color: var(--texto-2); font-size: .74rem; font-weight: 400; margin-top: 2px; }
-.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-flow: dense; gap: 12px; }
+@media (max-width: 1000px) { .tiles { grid-template-columns: repeat(2, 1fr); } }
+@media (max-width: 520px) { .tiles { grid-template-columns: 1fr; } }
 .tile { background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--radio); padding: 16px 18px; }
 .tile-valor { font-size: 1.75rem; font-weight: 650; font-variant-numeric: tabular-nums; line-height: 1.1; }
 .tile-largo .tile-valor { font-size: 1.4rem; line-height: 1.25; }
-@media (min-width: 700px) { .tile-ancho { grid-column: span 2; } }
+@media (min-width: 521px) { .tile-ancho { grid-column: span 2; } }
 .tile-titulo { color: var(--texto-2); font-size: .85rem; margin-top: 4px; }
 .tile-nota { color: var(--texto-2); font-size: .76rem; margin-top: 6px; line-height: 1.3; }
 .tile-destacado { border-left: 4px solid var(--acento); }
@@ -328,17 +330,20 @@ body.bloqueado .pestanas, body.bloqueado .vista, body.bloqueado .meta > :not(.bo
 /* Gráfico de torta (anillo) por categoría */
 .torta-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
 .torta-cuerpo { display: grid; grid-template-columns: minmax(180px, 280px) 1fr; gap: 26px; align-items: center; }
-.torta-svg svg { width: 100%; height: auto; display: block; transform: rotate(0deg); }
-.anillo-fondo { stroke: var(--grilla); }
-.trozo { cursor: pointer; transition: stroke-width .15s, opacity .15s; outline: none; }
-.trozo:hover, .trozo:focus-visible, .trozo.sel { stroke-width: 7.4; }
+.torta-svg svg { width: 100%; height: auto; display: block; }
+.torta-svg { padding: 6px; }
+svg.anillo { overflow: visible; }
+.trozo { cursor: pointer; transition: transform .15s, opacity .15s; outline: none; }
+.trozo { transform-origin: 50% 50%; transform-box: view-box; }
+.trozo:hover, .trozo:focus-visible, .trozo.sel { transform: scale(1.045); }
 .trozo.opaco { opacity: .32; }
-.anillo-total { fill: var(--texto); font-weight: 700; font-variant-numeric: tabular-nums; }
-.anillo-sub { fill: var(--texto-3); font-size: 2.3px; }
 .torta-leyenda { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .torta-leyenda li { display: grid; grid-template-columns: 12px 1fr auto; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; cursor: pointer; border: 1px solid transparent; transition: background .12s, border-color .12s; }
 .torta-leyenda li:hover, .torta-leyenda li.sel { background: var(--fondo); border-color: var(--borde); }
 .torta-leyenda li i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+.torta-leyenda li.ley-total { cursor: default; border-top: 1px solid var(--borde); border-radius: 0; margin-top: 4px; }
+.torta-leyenda li.ley-total:hover { background: none; border-color: var(--borde); }
+.torta-leyenda li.ley-total i { background: none; }
 .ley-nombre b { display: block; font-size: .95rem; }
 .ley-nombre small { display: block; color: var(--texto-3); font-size: .78rem; line-height: 1.3; }
 .ley-valor { text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; }

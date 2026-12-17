@@ -481,15 +481,15 @@
     return medida === "valor" ? "$" + fmt.format(v) : fmt.format(v);
   }
 
-  var R = 15.9155;  // circunferencia 100: los largos de arco son porcentajes
+  // Torta completa: cada trozo es un círculo cuyo trazo (de ancho igual al diámetro) se recorta con stroke-dasharray;
+  // pathLength = 100 hace que los largos sean porcentajes.
   function anillo(items, medida, total, onClic) {
     var svg = el("svg", { viewBox: "0 0 42 42", role: "img", class: "anillo", "aria-label": "Reparto por categoría" });
-    svg.appendChild(el("circle", { cx: 21, cy: 21, r: R, fill: "none", class: "anillo-fondo", "stroke-width": 6 }));
     var acum = 0;
     items.forEach(function (p) {
-      var pct = p.valor / total * 100, hueco = items.length > 1 ? Math.min(0.7, pct * 0.2) : 0;
-      var c = el("circle", { cx: 21, cy: 21, r: R, fill: "none", class: "trozo", "data-clave": p.clave, stroke: COLOR_CAT[p.clave] || "var(--serie-d)",
-        "stroke-width": 6, "data-largo": Math.max(0, pct - hueco).toFixed(3), "data-desde": acum.toFixed(3),
+      var pct = p.valor / total * 100, hueco = items.length > 1 ? Math.min(0.5, pct * 0.2) : 0;
+      var c = el("circle", { cx: 21, cy: 21, r: 10.5, fill: "none", class: "trozo", "data-clave": p.clave, stroke: COLOR_CAT[p.clave] || "var(--serie-d)",
+        "stroke-width": 21, pathLength: 100, "data-largo": Math.max(0, pct - hueco).toFixed(3),
         "stroke-dasharray": SIN_MOVIMIENTO ? Math.max(0, pct - hueco).toFixed(3) + " 100" : "0 100", "stroke-dashoffset": (25 - acum).toFixed(3) });
       c.setAttribute("tabindex", "0");
       c.setAttribute("aria-label", p.clave + ": " + textoMedida(medida, p.valor) + " (" + Math.round(pct) + " %)");
@@ -502,13 +502,6 @@
       svg.appendChild(c);
       acum += pct;
     });
-    var tn = el("text", { x: 21, y: 21.2, "text-anchor": "middle", class: "anillo-total" });
-    tn.textContent = textoMedida(medida, total);
-    tn.setAttribute("font-size", tn.textContent.length <= 5 ? 6.2 : tn.textContent.length <= 8 ? 4.6 : 3.5);
-    var tl = el("text", { x: 21, y: 25.6, "text-anchor": "middle", class: "anillo-sub" });
-    tl.textContent = medida === "valor" ? "a precio de lista" : (MEDIDAS.filter(function (m) { return m.id === medida; })[0].unidad);
-    svg.appendChild(tn);
-    svg.appendChild(tl);
     return svg;
   }
 
@@ -544,8 +537,8 @@
       return '<li data-clave="' + esc(p.clave) + '" tabindex="0"><i style="background:' + (COLOR_CAT[p.clave] || "var(--serie-d)") + '"></i><span class="ley-nombre"><b>' + esc(p.clave) + "</b>" +
         (p.criterio ? "<small>" + esc(p.criterio) + "</small>" : "") + '</span><span class="ley-valor">' + textoMedida(medida, p.valor) +
         "<small>" + (pct < 1 ? "<1" : Math.round(pct)) + " %</small></span></li>";
-    }).join("");
-    cont.querySelectorAll(".torta-leyenda li").forEach(function (li) {
+    }).join("") + '<li class="ley-total"><i></i><span class="ley-nombre"><b>Total</b></span><span class="ley-valor">' + textoMedida(medida, total) + (medida === "valor" ? "" : "<small>" + m.unidad + "</small>") + "</span></li>";
+    cont.querySelectorAll(".torta-leyenda li[data-clave]").forEach(function (li) {
       li.addEventListener("click", function () { seleccionar(li.dataset.clave); });
       li.addEventListener("keydown", function (ev) { if (ev.key === "Enter") seleccionar(li.dataset.clave); });
       li.addEventListener("mouseenter", function () {
