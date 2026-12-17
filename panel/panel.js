@@ -481,16 +481,26 @@
     return medida === "valor" ? "$" + fmt.format(v) : fmt.format(v);
   }
 
-  // Torta completa: cada trozo es un círculo cuyo trazo (de ancho igual al diámetro) se recorta con stroke-dasharray;
-  // pathLength = 100 hace que los largos sean porcentajes.
+  // Anillo: cada trozo es un sector anular dibujado con arcos exactos (sin recortes de trazo), de modo que
+  // los trozos suman siempre 100 % y no quedan espacios vacíos. Empieza arriba y gira a la derecha.
+  var R_EXT = 20, R_INT = 11.5;
+  function sector(a0, a1) {  // ángulos en vueltas (0 a 1)
+    var p = function (v, r) { var t = v * 2 * Math.PI - Math.PI / 2; return [(r * Math.cos(t)).toFixed(3), (r * Math.sin(t)).toFixed(3)]; };
+    if (a1 - a0 >= 0.9999) {  // un solo trozo: anillo completo
+      return "M0," + (-R_EXT) + "A" + R_EXT + "," + R_EXT + " 0 1 1 0," + R_EXT + "A" + R_EXT + "," + R_EXT + " 0 1 1 0," + (-R_EXT) + "Z" +
+        "M0," + (-R_INT) + "A" + R_INT + "," + R_INT + " 0 1 0 0," + R_INT + "A" + R_INT + "," + R_INT + " 0 1 0 0," + (-R_INT) + "Z";
+    }
+    var grande = a1 - a0 > 0.5 ? 1 : 0, e0 = p(a0, R_EXT), e1 = p(a1, R_EXT), i1 = p(a1, R_INT), i0 = p(a0, R_INT);
+    return "M" + e0.join(",") + "A" + R_EXT + "," + R_EXT + " 0 " + grande + " 1 " + e1.join(",") + "L" + i1.join(",") +
+      "A" + R_INT + "," + R_INT + " 0 " + grande + " 0 " + i0.join(",") + "Z";
+  }
+
   function anillo(items, medida, total, onClic) {
-    var svg = el("svg", { viewBox: "0 0 42 42", role: "img", class: "anillo", "aria-label": "Reparto por categoría" });
+    var svg = el("svg", { viewBox: "-22 -22 44 44", role: "img", class: "anillo", "aria-label": "Reparto por categoría" });
     var acum = 0;
     items.forEach(function (p, i) {
-      var pct = p.valor / total * 100, hueco = 0;
-      var c = el("circle", { cx: 21, cy: 21, r: 10.5, fill: "none", class: "trozo", "data-clave": p.clave, stroke: COLOR_CAT[p.clave] || "var(--serie-d)",
-        "stroke-width": 21, pathLength: 100, "data-largo": Math.max(0, pct - hueco).toFixed(3),
-        "stroke-dasharray": Math.max(0, pct - hueco).toFixed(3) + " 100", "stroke-dashoffset": (25 - acum).toFixed(3), style: "--i:" + i });
+      var f = p.valor / total, pct = f * 100;
+      var c = el("path", { d: sector(acum, acum + f), class: "trozo", "data-clave": p.clave, fill: COLOR_CAT[p.clave] || "var(--serie-d)", "fill-rule": "evenodd", style: "--i:" + i });
       c.setAttribute("tabindex", "0");
       c.setAttribute("aria-label", p.clave + ": " + textoMedida(medida, p.valor) + " (" + Math.round(pct) + " %)");
       c.addEventListener("mousemove", function (ev) {
@@ -500,8 +510,15 @@
       c.addEventListener("click", function () { onClic(p.clave); });
       c.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); onClic(p.clave); } });
       svg.appendChild(c);
-      acum += pct;
+      acum += f;
     });
+    var texto = textoMedida(medida, total);
+    var tn = el("text", { x: 0, y: 1.2, "text-anchor": "middle", class: "anillo-total", "font-size": texto.length <= 5 ? 6.4 : texto.length <= 8 ? 4.6 : 3.1 });
+    tn.textContent = texto;
+    var tl = el("text", { x: 0, y: 5.6, "text-anchor": "middle", class: "anillo-sub" });
+    tl.textContent = medida === "valor" ? "a precio de lista" : MEDIDAS.filter(function (m) { return m.id === medida; })[0].unidad;
+    svg.appendChild(tn);
+    svg.appendChild(tl);
     return svg;
   }
 

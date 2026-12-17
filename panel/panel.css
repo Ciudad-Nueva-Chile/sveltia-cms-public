@@ -333,11 +333,14 @@ body.bloqueado .pestanas, body.bloqueado .vista, body.bloqueado .meta > :not(.bo
 .torta-svg svg { width: 100%; height: auto; display: block; }
 .torta-svg { padding: 6px; }
 svg.anillo { overflow: visible; }
-.trozo { cursor: pointer; transition: transform .15s, opacity .15s; outline: none; animation: trazo .8s cubic-bezier(.2,.7,.2,1) both; animation-delay: calc(var(--i, 0) * .09s); }
-@keyframes trazo { from { stroke-dasharray: 0 100; } }
-.trozo { transform-origin: 50% 50%; transform-box: view-box; }
-.trozo:hover, .trozo:focus-visible, .trozo.sel { transform: scale(1.045); }
+.torta-svg { max-width: 300px; }
+.trozo { cursor: pointer; stroke: var(--superficie); stroke-width: .5; stroke-linejoin: round; outline: none; transform-origin: 50% 50%; transform-box: view-box;
+  transition: transform .15s, opacity .15s; animation: trazo .6s cubic-bezier(.2,.7,.2,1) both; animation-delay: calc(var(--i, 0) * .08s); }
+@keyframes trazo { from { opacity: 0; transform: scale(.82); } }
+.trozo:hover, .trozo:focus-visible, .trozo.sel { transform: scale(1.04); }
 .trozo.opaco { opacity: .32; }
+.anillo-total { fill: var(--texto); font-weight: 700; font-variant-numeric: tabular-nums; }
+.anillo-sub { fill: var(--texto-3); font-size: 2.2px; }
 .torta-leyenda { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .torta-leyenda li { display: grid; grid-template-columns: 12px 1fr auto; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; cursor: pointer; border: 1px solid transparent; transition: background .12s, border-color .12s; }
 .torta-leyenda li:hover, .torta-leyenda li.sel { background: var(--fondo); border-color: var(--borde); }
