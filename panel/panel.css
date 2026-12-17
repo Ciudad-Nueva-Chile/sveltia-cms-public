@@ -333,7 +333,8 @@ body.bloqueado .pestanas, body.bloqueado .vista, body.bloqueado .meta > :not(.bo
 .torta-svg svg { width: 100%; height: auto; display: block; }
 .torta-svg { padding: 6px; }
 svg.anillo { overflow: visible; }
-.trozo { cursor: pointer; transition: transform .15s, opacity .15s; outline: none; }
+.trozo { cursor: pointer; transition: transform .15s, opacity .15s; outline: none; animation: trazo .8s cubic-bezier(.2,.7,.2,1) both; animation-delay: calc(var(--i, 0) * .09s); }
+@keyframes trazo { from { stroke-dasharray: 0 100; } }
 .trozo { transform-origin: 50% 50%; transform-box: view-box; }
 .trozo:hover, .trozo:focus-visible, .trozo.sel { transform: scale(1.045); }
 .trozo.opaco { opacity: .32; }
@@ -354,6 +355,6 @@ svg.anillo { overflow: visible; }
 @media (max-width: 700px) { .torta-cuerpo { grid-template-columns: 1fr; } .torta-svg { max-width: 240px; margin: 0 auto; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .vista:not([hidden]) .tile, .vista:not([hidden]) .tarjeta, .vista:not([hidden]) .pedido, .mini-barra i, .torta-lista { animation: none !important; }
+  .vista:not([hidden]) .tile, .vista:not([hidden]) .tarjeta, .vista:not([hidden]) .pedido, .mini-barra i, .torta-lista, .trozo { animation: none !important; }
   .tile, .trozo, .tile-ver { transition: none !important; }
 }

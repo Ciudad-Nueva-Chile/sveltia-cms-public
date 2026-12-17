@@ -486,11 +486,11 @@
   function anillo(items, medida, total, onClic) {
     var svg = el("svg", { viewBox: "0 0 42 42", role: "img", class: "anillo", "aria-label": "Reparto por categoría" });
     var acum = 0;
-    items.forEach(function (p) {
-      var pct = p.valor / total * 100, hueco = items.length > 1 ? Math.min(0.5, pct * 0.2) : 0;
+    items.forEach(function (p, i) {
+      var pct = p.valor / total * 100, hueco = 0;
       var c = el("circle", { cx: 21, cy: 21, r: 10.5, fill: "none", class: "trozo", "data-clave": p.clave, stroke: COLOR_CAT[p.clave] || "var(--serie-d)",
         "stroke-width": 21, pathLength: 100, "data-largo": Math.max(0, pct - hueco).toFixed(3),
-        "stroke-dasharray": SIN_MOVIMIENTO ? Math.max(0, pct - hueco).toFixed(3) + " 100" : "0 100", "stroke-dashoffset": (25 - acum).toFixed(3) });
+        "stroke-dasharray": Math.max(0, pct - hueco).toFixed(3) + " 100", "stroke-dashoffset": (25 - acum).toFixed(3), style: "--i:" + i });
       c.setAttribute("tabindex", "0");
       c.setAttribute("aria-label", p.clave + ": " + textoMedida(medida, p.valor) + " (" + Math.round(pct) + " %)");
       c.addEventListener("mousemove", function (ev) {
@@ -552,19 +552,12 @@
     if (elegida) seleccionar(elegida);
   }
 
-  // Los trozos se dibujan creciendo desde cero
+  // La torta ya está completa en el HTML; esto solo reinicia la animación CSS de entrada (si falla, no se pierde nada)
   function animarTorta(cont) {
-    if (!cont) return;
-    var trozos = cont.querySelectorAll(".trozo");
-    if (SIN_MOVIMIENTO) return;
-    trozos.forEach(function (c) { c.style.transition = "none"; c.style.strokeDasharray = "0 100"; });
+    if (!cont || SIN_MOVIMIENTO) return;
+    cont.querySelectorAll(".trozo").forEach(function (c) { c.style.animation = "none"; });
     void cont.offsetWidth;
-    requestAnimationFrame(function () {
-      trozos.forEach(function (c, i) {
-        c.style.transition = "stroke-dasharray .8s cubic-bezier(.2,.7,.2,1) " + (i * 0.09) + "s, stroke-width .15s, opacity .15s";
-        c.style.strokeDasharray = c.dataset.largo + " 100";
-      });
-    });
+    cont.querySelectorAll(".trozo").forEach(function (c) { c.style.animation = ""; });
   }
 
   function abrirTorta(medida) {
