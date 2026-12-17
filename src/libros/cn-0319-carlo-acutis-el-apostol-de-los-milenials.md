@@ -11,7 +11,6 @@ origen_editorial: Ciudad Nueva Argentina
 coleccion: ''
 num_coleccion: ''
 subcategoria: ''
-inventario_tipo: Coyuntural
 inventario_decision: ''
 precio_neto: 14958
 estado_comercial: ''

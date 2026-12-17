@@ -3,11 +3,13 @@
 Adaptan las categorías AA, BB, CC y DD de Flores y Whybark (1987). Como la criticidad no puede evaluarse título por
 título con el registro disponible, se usa la recurrencia de la demanda y la salida de bodega:
 
-    A   clase Intermitente, Regular, Estacional o Coyuntural
+    A   clase Recurrente o Estacional
     B   clase Esporádica (venta neta en uno o dos meses de la ventana)
-    C   con existencias, sin venta neta y con salida en guía de despacho en la ventana
-    D   con existencias, sin venta neta ni salida en guía
-    Sin categoría   sin existencias y sin demanda (se exhibe igual en el sitio)
+    C   sin venta neta y con salida en guía de despacho en la ventana, con existencias en bodega o en consignación
+    D   no se repone: con existencias y sin venta neta ni salida en guía, o con existencias y un solo ejemplar vendido en la
+        ventana hace 12 meses o más (sin existencias, ese título queda sin categoría). Una vez en D, el título sigue en D aunque venda, salvo que pase a A o que se cambie a mano;
+        al agotarse, la Fundación decide si sigue en el catálogo.
+    Sin categoría   sin existencias y sin demanda, o sin existencias y con una venta única antigua (se exhibe igual en el sitio)
 
 Prioridad: primero la demanda (A y B), después C y D. La categoría se recalcula en cada ejecución con los últimos 20
 meses: no hay una revisión aparte.
@@ -22,20 +24,38 @@ ORDEN = ("A", "B", "C", "D", SIN_CATEGORIA)
 DESCRIPCION = {
     "A": "Demanda recurrente o previsible",
     "B": "Venta ocasional (uno o dos meses)",
-    "C": "Salió en guía sin facturar",
-    "D": "Sin venta ni salida en guía",
-    SIN_CATEGORIA: "Sin existencias y sin demanda",
+    "C": "Salió en guía sin facturar (en bodega o en consignación)",
+    "D": "No se repone",
+    SIN_CATEGORIA: "Sin existencias y sin demanda, o con una venta única antigua",
 }
 
 
-def categoria(clase: str, bodega: float, salida_guia: bool) -> str:
-    if clase in ("Intermitente", "Regular", "Estacional", "Coyuntural"):
+def categoria(clase: str, bodega: float, salida_guia: bool, venta_unica_antigua: bool = False, era_d: bool = False,
+              consignacion: float = 0) -> str:
+    """`venta_unica_antigua`: vendió un solo ejemplar en la ventana y hace 12 meses o más. `era_d`: estaba en D en el
+    cálculo anterior (columna «Categoría de gestión» de «Inventario»)."""
+    if clase in ("Recurrente", "Estacional"):
         return "A"
+    if era_d:
+        return "D"
     if clase == "Esporádica":
+        if venta_unica_antigua:
+            return "D" if bodega > 0 else SIN_CATEGORIA
         return "B"
+    if salida_guia and (bodega > 0 or consignacion > 0):
+        return "C"          # salió en guía y no se vendió: sus ejemplares están en bodega o en poder de los clientes
     if bodega > 0:
-        return "C" if salida_guia else "D"
+        return "D"
     return SIN_CATEGORIA
+
+
+def venta_unica_antigua(serie, meses: int) -> bool:
+    """Un solo ejemplar vendido en la serie mensual de la ventana, y el último mes con venta hace `meses` o más."""
+    vals = [float(x) for x in serie]
+    if round(sum(vals)) != 1:
+        return False
+    ultimo = max(i for i, x in enumerate(vals) if x > 0)
+    return (len(vals) - 1 - ultimo) >= meses
 
 
 def resumen_categorias(t: pd.DataFrame) -> pd.DataFrame:

@@ -366,7 +366,8 @@ def ciclo_planilla(fuente: FuenteSheets, catalogo: pd.DataFrame, p, fecha_corte=
     transito = cantidades[["id", "en_camino"]].rename(columns={"en_camino": "cantidad"})
     costos = configuracion_automatica(fuente, imp, catalogo, hoy)
     r = calcular(catalogo, todos, transito, costos, p, hoy, avisar_huerfanos=False,
-                 envios=dict(zip(envios["origen"], envios["costo_usd"])), hoja_ventas=ventas, fecha_lista=leer_fecha_lista(), importaciones=imp)
+                 envios=dict(zip(envios["origen"], envios["costo_usd"])), hoja_ventas=ventas, fecha_lista=leer_fecha_lista(), importaciones=imp,
+                 categorias_previas=dict(zip(inv["id"], inv["categoria_gestion"])) if "categoria_gestion" in inv else None)
 
     r.errores.extend(aviso_sobrantes + revision.revisar(ventas, imp, inv_crudo, costos, catalogo, [o.nombre for o in p.origenes], hoy))
 

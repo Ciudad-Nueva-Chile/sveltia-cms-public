@@ -8,12 +8,13 @@ La salida en guía no es venta: decide entre C y D (categorias.py).
 Clase, por k = meses de la ventana con venta neta positiva:
     k = 0       Sin venta neta
     k = 1 o 2   Esporádica      no hay serie suficiente: se decide, no se estima
-    k ≥ 3       Intermitente    (Regular si además ADI < 1,32 y CV² < 0,49, con el mismo trato)
-Estacional y Coyuntural se marcan a mano en el catálogo y mandan sobre lo calculado.
+    k ≥ 3       Recurrente
+Estacional se marca a mano en el catálogo y manda sobre lo calculado.
 
-ADI y CV² (Syntetos, Boylan y Croston, 2005) quedan como indicadores informativos.
+ADI y CV² (Syntetos, Boylan y Croston, 2005) quedan como indicadores informativos: solo la zona suave (ADI < 1,32 y
+CV² < 0,49) pediría Croston sin corrección, y en las otras tres corresponde SBA, de modo que el cuadrante no cambia el método.
 
-Pronóstico: SBA (Croston corregido por Syntetos y Boylan), solo para Intermitente y Regular.
+Pronóstico: SBA (Croston corregido por Syntetos y Boylan), solo para Recurrente.
 Nivel objetivo: percentil `nivel_servicio` de la venta en T + L con un modelo compuesto: los
 pedidos llegan como una Poisson de media λ × (T + L) / tamaño medio, y cada pedido trae un número de ejemplares que se
 sortea de los tamaños de pedido registrados (Teunter, Syntetos y Babai, 2010). Las librerías piden varios ejemplares de una
@@ -31,9 +32,9 @@ from scipy.stats import poisson
 
 from .stock import TIPOS_VENTA_NETA
 
-CLASES_CON_TASA = ("Intermitente", "Regular")
-CLASES_MANUALES = ("Estacional", "Coyuntural")
-CLASES = ("Regular", "Intermitente", "Esporádica", "Estacional", "Coyuntural", "Sin venta neta")
+CLASES_CON_TASA = ("Recurrente",)
+CLASES_MANUALES = ("Estacional",)
+CLASES = ("Recurrente", "Esporádica", "Estacional", "Sin venta neta")
 
 
 def meses_ventana(fecha_corte: pd.Timestamp, meses: int) -> pd.PeriodIndex:
@@ -77,7 +78,7 @@ def cuadrante(adi: float, cv2: float, corte_adi: float = 1.32, corte_cv2: float 
     return "Intermitente" if cv2 < corte_cv2 else "Grumosa"
 
 
-def clasificar(serie: np.ndarray, corte_adi: float = 1.32, corte_cv2: float = 0.49) -> tuple[str, int, float, float]:
+def clasificar(serie: np.ndarray) -> tuple[str, int, float, float]:
     """Devuelve (clase, k, ADI, CV²)."""
     k = int((serie > 0).sum())
     adi, cv2 = indicadores(serie)
@@ -85,8 +86,7 @@ def clasificar(serie: np.ndarray, corte_adi: float = 1.32, corte_cv2: float = 0.
         return "Sin venta neta", k, adi, cv2
     if k <= 2:
         return "Esporádica", k, adi, cv2
-    regular = adi < corte_adi and cv2 < corte_cv2
-    return ("Regular" if regular else "Intermitente"), k, adi, cv2
+    return "Recurrente", k, adi, cv2
 
 
 def sba(serie: np.ndarray, alfa: float = 0.15) -> float:
@@ -108,7 +108,7 @@ def sba(serie: np.ndarray, alfa: float = 0.15) -> float:
 
 
 def pronosticar(serie: np.ndarray, clase: str, alfa: float) -> float:
-    """λ, ejemplares por mes. Solo Intermitente y Regular tienen tasa; las demás clases no se estiman."""
+    """λ, ejemplares por mes. Solo Recurrente tiene tasa; las demás clases no se estiman."""
     return sba(serie, alfa) if clase in CLASES_CON_TASA else 0.0
 
 
@@ -126,12 +126,6 @@ def acelera(serie: np.ndarray, recientes: int = 3, previos: int = 18, factor: fl
 def meses_con_venta_recientes(serie: np.ndarray, meses: int = 6) -> int:
     """Meses con venta neta positiva dentro de los últimos `meses` de la serie mensual."""
     return int((np.asarray(serie, dtype=float)[-meses:] > 0).sum()) if meses > 0 else 0
-
-
-def evento_persiste(serie: np.ndarray, meses: int = 6, minimo_meses: int = 3) -> bool:
-    """¿Hubo venta neta positiva en `minimo_meses` o más de los últimos `meses`? (aviso para la clase Coyuntural: el evento
-    ya no parece puntual; no cambia la clase, S ni la política)."""
-    return meses_con_venta_recientes(serie, meses) >= minimo_meses
 
 
 def tamanos_de_pedido(mov: pd.DataFrame, fecha_corte: pd.Timestamp) -> dict[str, list[float]]:

@@ -10,7 +10,7 @@
   var fmt = new Intl.NumberFormat("es-CL");
   var COLOR_CAT = { A: "var(--serie-a)", B: "var(--serie-b)", C: "var(--serie-c)", D: "var(--serie-d)" };
   var CATEGORIAS = ["A", "B", "C", "D"];
-  var CLASES = ["Regular", "Intermitente", "Esporádica", "Estacional", "Coyuntural", "Sin venta neta"];
+  var CLASES = ["Recurrente", "Esporádica", "Estacional", "Sin venta neta"];
   var ORDEN_QUE_HACER = ["Reponer hasta el nivel objetivo", "Reponer lo vendido en cada embarque", "Un pedido al año antes de septiembre",
     "No reponer", "Pedir solo si lo encargan"];
   var NS = "http://www.w3.org/2000/svg";
@@ -169,9 +169,6 @@
       tarjetaLista({ titulo: "Se venden más rápido que antes", tono: "atencion", items: S.acelera || [],
         bajada: "Los últimos 3 meses van al doble o más del ritmo de los 18 anteriores. Revisa si conviene pedir más que el nivel objetivo (el cálculo no lo cambia).",
         dato: function (r) { return esc(r.categoria) + " · " + esc(r.clase.toLowerCase()); } }),
-      tarjetaLista({ titulo: "Eventos que siguen vendiéndose", tono: "atencion", items: S.eventos || [],
-        bajada: "Marcados «Coyuntural» y con venta en 3 o más de los últimos 6 meses. Revisa si conviene quitar la marca en Sveltia para que tengan nivel objetivo (el cálculo no la cambia).",
-        dato: function (r) { return "venta en " + r.meses_con_venta + " de los últimos 6 meses"; } }),
       tarjetaLista({ titulo: "Qué contar esta semana", tono: "info", items: S.contar || [],
         bajada: "A cada mes (registro permanente), B cada 6 meses, C y D una vez al año.",
         dato: function (r) { return esc(r.categoria) + " · " + r.bodega + " en bodega"; } }),
@@ -379,9 +376,9 @@
     var reponen = cero.filter(function (t) { return t.politica === "Reponer"; }).length;
     var otros = cero.length - reponen;
     if (!otros) return "";
-    var est = cero.filter(function (t) { return t.clase === "Estacional"; }).length, coy = cero.filter(function (t) { return t.clase === "Coyuntural"; }).length;
+    var est = cero.filter(function (t) { return t.clase === "Estacional"; }).length, man = otros - est;
     function n(c, sing, plur) { return c + " " + (c === 1 ? sing : plur); }
-    var tipos = [est ? n(est, "estacional", "estacionales") : "", coy ? n(coy, "coyuntural", "coyunturales") : ""].filter(Boolean).join(" y ");
+    var tipos = [est ? n(est, "estacional", "estacionales") : "", man ? n(man, "con decisión manual", "con decisión manual") : ""].filter(Boolean).join(" y ");
     return reponen + " están en «Se venden y están sin stock»; " + (otros === 1 ? "el otro" : "los otros " + otros) + " (" + tipos + ") no se " +
       (otros === 1 ? "repone" : "reponen") + " por nivel objetivo.";
   }

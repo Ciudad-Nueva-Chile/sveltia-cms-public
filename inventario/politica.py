@@ -2,11 +2,10 @@
 
 La «decisión manual» del catálogo (Sveltia) siempre manda sobre estas reglas:
 
-    A Intermitente o Regular    Reponer             hasta el nivel objetivo S (modelo compuesto al 90 %)
+    A Recurrente                Reponer             hasta el nivel objetivo S (modelo compuesto al 90 %)
     A Estacional                Temporada           un pedido anual que debe llegar antes de septiembre
-    A Coyuntural                No reponer          se atiende por reacción
-    B                           Reponer lo vendido  lo vendido desde el embarque anterior, sin stock de seguridad
-    C y D                       No reponer          solo se muestran con su valor
+    B                           Reponer lo vendido  lo vendido desde el embarque anterior, solo cuando la bodega llega a cero
+    C y D                       No reponer          solo se muestran con su valor; una D agotada la decide la Fundación
     Sin categoría               A pedido            no se mantiene stock
 
 Cantidades:
@@ -32,8 +31,6 @@ def decidir(categoria: str, clase: str, manual: str = "") -> str:
     if categoria == "A":
         if clase == "Estacional":
             return "Temporada"
-        if clase == "Coyuntural":
-            return "No reponer"
         return "Reponer"
     if categoria == "B":
         return "Reponer lo vendido"
@@ -42,8 +39,12 @@ def decidir(categoria: str, clase: str, manual: str = "") -> str:
     return "A pedido"
 
 
-def reponer_lo_vendido(vendido_desde_importacion: float, en_camino: float) -> int:
-    """B: lo vendido desde el embarque anterior, menos lo que ya viene en camino."""
+def reponer_lo_vendido(vendido_desde_importacion: float, en_camino: float, bodega: float = 0) -> int:
+    """B: lo vendido desde el embarque anterior, menos lo que ya viene en camino, y solo cuando la bodega llegó a cero.
+    Mientras queden ejemplares se vende de lo que hay: 67 de los 77 títulos B con existencias del diagnóstico tenían en
+    bodega tanto o más de lo que vendieron en 20 meses."""
+    if bodega > 0:
+        return 0
     return int(max(0, round(vendido_desde_importacion - en_camino)))
 
 

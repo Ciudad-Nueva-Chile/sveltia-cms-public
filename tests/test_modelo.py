@@ -21,14 +21,14 @@ def test_clase_por_k():
     s[9] = 1
     assert demanda.clasificar(s)[:2] == ("Esporádica", 2)         # «Puntual» se funde en Esporádica
     s[15] = 2
-    assert demanda.clasificar(s)[:2] == ("Intermitente", 3)
+    assert demanda.clasificar(s)[:2] == ("Recurrente", 3)
 
 
-def test_regular_si_adi_y_cv2_bajo_los_cortes():
-    clase, k, adi, cv2 = demanda.clasificar(np.full(21, 4.0))
-    assert clase == "Regular" and k == 21 and adi == 1 and cv2 == 0
-    # Casi todos los meses pero con tamaños muy distintos: CV² alto, sigue Intermitente
-    assert demanda.clasificar(np.array([1, 10, 1, 12, 1, 9, 2, 11] * 2, dtype=float))[0] == "Intermitente"
+def test_tres_o_mas_meses_es_recurrente_cualquiera_sea_el_cuadrante():
+    clase, k, adi, cv2 = demanda.clasificar(np.full(21, 4.0))          # zona suave
+    assert clase == "Recurrente" and k == 21 and adi == 1 and cv2 == 0
+    # Casi todos los meses pero con tamaños muy distintos: CV² alto, también Recurrente
+    assert demanda.clasificar(np.array([1, 10, 1, 12, 1, 9, 2, 11] * 2, dtype=float))[0] == "Recurrente"
 
 
 def test_adi_y_cv2_son_informativos():
@@ -117,8 +117,8 @@ def test_stock_de_seguridad_es_s_menos_la_demanda_del_horizonte():
     filas += [(f"2026-0{m}-10", "x", "venta", c) for m, c in ((1, 5), (3, 1), (5, 8), (7, 2))]
     r = calcular(catalogo, _mov(filas), pd.DataFrame(columns=["id", "cantidad"]), pd.DataFrame(), Parametros(), pd.Timestamp("2026-08-31"))
     t = r.titulos.set_index("id").loc["x"]
-    media = demanda.demanda_horizonte(demanda.sba(r.series.loc["x"].to_numpy(dtype=float), 0.15), 4, 5.5 / 30)
-    assert t["clase"] == "Intermitente" and t["nivel_objetivo"] == demanda.nivel_objetivo(media / (4 + 5.5 / 30), 4, 5.5 / 30, 0.90, [5, 1, 8, 2])
+    media = demanda.demanda_horizonte(demanda.sba(r.series.loc["x"].to_numpy(dtype=float), 0.15), 3, 5.5 / 30)
+    assert t["clase"] == "Recurrente" and t["nivel_objetivo"] == demanda.nivel_objetivo(media / (3 + 5.5 / 30), 3, 5.5 / 30, 0.90, [5, 1, 8, 2])
     assert t["demanda_horizonte"] == pytest.approx(media, abs=0.05)
     assert t["stock_seguridad"] == pytest.approx(t["nivel_objetivo"] - media, abs=0.05)
     assert t["nivel_objetivo"] > int(poisson.ppf(0.90, media))     # los pedidos grandes piden más colchón que la Poisson
@@ -126,7 +126,7 @@ def test_stock_de_seguridad_es_s_menos_la_demanda_del_horizonte():
 
 def test_esporadica_repone_lo_vendido_sin_s_ni_stock_de_seguridad():
     catalogo = _catalogo([{"id": "b", "titulo": "b", "origen": "España", "precio_lista": 1000}])
-    filas = [("2024-12-01", "b", "inventario_inicial", 5), ("2026-03-10", "b", "venta", 2)]
+    filas = [("2024-12-01", "b", "inventario_inicial", 2), ("2026-03-10", "b", "venta", 2)]   # se agota: se repone lo vendido
     r = calcular(catalogo, _mov(filas), pd.DataFrame(columns=["id", "cantidad"]), pd.DataFrame(), Parametros(), pd.Timestamp("2026-08-31"))
     t = r.titulos.set_index("id").loc["b"]
     assert t["categoria_gestion"] == "B" and t["politica"] == "Reponer lo vendido"
@@ -135,10 +135,10 @@ def test_esporadica_repone_lo_vendido_sin_s_ni_stock_de_seguridad():
 
 def test_t_y_l_por_origen():
     p = Parametros()
-    assert p.intervalo_meses("Argentina") == 4 and p.plazo_meses("Argentina") == pytest.approx(5.5 / 30)
+    assert p.intervalo_meses("Argentina") == 3 and p.plazo_meses("Argentina") == pytest.approx(5.5 / 30)
     assert p.intervalo_meses("España") == 6 and p.plazo_meses("España") == pytest.approx(39 / 30)
     assert p.intervalo_meses("Uruguay") == 6            # todo origen distinto de Argentina se trata como España
-    assert p.origen("Argentina").meses_embarque == [4, 8, 12] and not p.origen("España").meses_embarque
+    assert p.origen("Argentina").meses_embarque == [2, 5, 8, 11] and not p.origen("España").meses_embarque
     assert p.nivel_servicio == 0.90 and HISTORIA_MESES == 20
 
 
@@ -153,23 +153,45 @@ def test_humo_s_con_lambda_t_y_l_conocidos():
 
 # ---------- Categorías A, B, C y D ----------
 @pytest.mark.parametrize("clase,bodega,guia,esperada", [
-    ("Intermitente", 0, False, "A"), ("Regular", 3, False, "A"), ("Estacional", 0, False, "A"),
-    ("Coyuntural", 5, True, "A"), ("Esporádica", 2, True, "B"),          # la demanda manda sobre la guía
+    ("Recurrente", 0, False, "A"), ("Recurrente", 3, True, "A"), ("Estacional", 0, False, "A"),
+    ("Esporádica", 2, True, "B"),          # la demanda manda sobre la guía
     ("Sin venta neta", 4, True, "C"), ("Sin venta neta", 4, False, "D"), ("Sin venta neta", 0, True, "Sin categoría"),
 ])
 def test_categoria(clase, bodega, guia, esperada):
     assert categorias.categoria(clase, bodega, guia) == esperada
 
 
+def test_d_por_venta_unica_antigua_y_d_se_mantiene():
+    assert categorias.categoria("Esporádica", 3, False, venta_unica_antigua=True) == "D"
+    assert categorias.categoria("Esporádica", 0, False, venta_unica_antigua=True) == "Sin categoría"   # sin existencias
+    assert categorias.categoria("Esporádica", 3, False, era_d=True) == "D"          # vendió, pero no se repone
+    assert categorias.categoria("Sin venta neta", 0, False, era_d=True) == "D"      # agotada: decide la Fundación
+    assert categorias.categoria("Recurrente", 3, False, era_d=True) == "A"         # si pasa a recurrente, vuelve a A
+
+
+def test_c_cuenta_lo_que_esta_en_consignacion():
+    assert categorias.categoria("Sin venta neta", 0, True, consignacion=4) == "C"   # todo en poder de clientes
+    assert categorias.categoria("Sin venta neta", 0, True) == "Sin categoría"       # salió en guía, pero ya no queda nada
+
+
+def test_venta_unica_antigua():
+    serie = [0] * 20
+    serie[5] = 1
+    assert categorias.venta_unica_antigua(serie, 12)          # vendió en el mes 6 de 20: hace 14 meses
+    serie[5], serie[12] = 0, 1
+    assert not categorias.venta_unica_antigua(serie, 12)      # hace 7 meses
+    serie[5] = 1
+    assert not categorias.venta_unica_antigua(serie, 12)      # dos ejemplares
+
+
 # ---------- Política por categoría ----------
 def test_politica_manual_manda():
     assert politica.decidir("D", "Sin venta neta", manual="Reponer lo vendido") == "Reponer lo vendido"
-    assert politica.decidir("A", "Intermitente", manual="auto") == "Reponer"
+    assert politica.decidir("A", "Recurrente", manual="auto") == "Reponer"
 
 
 @pytest.mark.parametrize("categoria,clase,esperada", [
-    ("A", "Intermitente", "Reponer"), ("A", "Regular", "Reponer"), ("A", "Estacional", "Temporada"),
-    ("A", "Coyuntural", "No reponer"), ("B", "Esporádica", "Reponer lo vendido"),
+    ("A", "Recurrente", "Reponer"), ("A", "Estacional", "Temporada"), ("B", "Esporádica", "Reponer lo vendido"),
     ("C", "Sin venta neta", "No reponer"), ("D", "Sin venta neta", "No reponer"), ("Sin categoría", "Sin venta neta", "A pedido"),
 ])
 def test_politica_por_categoria(categoria, clase, esperada):
@@ -179,6 +201,8 @@ def test_politica_por_categoria(categoria, clase, esperada):
 def test_bb_repone_lo_vendido_menos_lo_que_viene():
     assert politica.reponer_lo_vendido(5, 2) == 3
     assert politica.reponer_lo_vendido(1, 4) == 0
+    assert politica.reponer_lo_vendido(5, 0, bodega=3) == 0      # quedan ejemplares: se vende de lo que hay
+    assert politica.reponer_lo_vendido(5, 0, bodega=0) == 5
 
 
 # ---------- Existencias ----------
@@ -236,7 +260,7 @@ def test_calculo_completo_categorias_politica_y_s():
         {"id": "cc", "titulo": "En guía", "origen": "España", "precio_lista": 20000},
         {"id": "dd", "titulo": "Quieto", "origen": "España", "precio_lista": 20000},
         {"id": "sc", "titulo": "Nada", "origen": "España", "precio_lista": 20000},
-        {"id": "co", "titulo": "Evento", "origen": "España", "precio_lista": 20000, "clase_manual": "Coyuntural"},
+        {"id": "co", "titulo": "Evento", "origen": "España", "precio_lista": 20000},
     ])
     filas = [("2025-01-01", "aa", "inventario_inicial", 2), ("2025-01-01", "cc", "inventario_inicial", 6),
              ("2025-01-01", "dd", "inventario_inicial", 4), ("2025-01-01", "co", "inventario_inicial", 30),
@@ -250,7 +274,7 @@ def test_calculo_completo_categorias_politica_y_s():
     r = calcular(catalogo, _mov(filas), transito, pd.DataFrame(), Parametros(), pd.Timestamp("2026-08-31"))
     t = r.titulos.set_index("id")
     assert t["categoria_gestion"].to_dict() == {"aa": "A", "bb": "B", "cc": "C", "dd": "D", "sc": "Sin categoría", "co": "A"}
-    assert t.loc["aa", "clase"] == "Intermitente" and t.loc["aa", "politica"] == "Reponer"
+    assert t.loc["aa", "clase"] == "Recurrente" and t.loc["aa", "politica"] == "Reponer"
     lam = t.loc["aa", "tasa_mensual"]
     p = Parametros()
     esperado = int(poisson.ppf(0.90, demanda.sba(r.series.loc["aa"].to_numpy(dtype=float), 0.15) * (6 + 39 / 30)))
@@ -258,9 +282,10 @@ def test_calculo_completo_categorias_politica_y_s():
     assert t.loc["aa", "sugerido"] == esperado              # bodega 2 − 6 ventas = −4: se avisa y cuenta como 0
     assert "Stock negativo" in t.loc["aa", "alertas"]
     # B: vendió 3 desde la importación de febrero y viene 1 en camino → repone 2
-    assert t.loc["bb", "politica"] == "Reponer lo vendido" and t.loc["bb", "sugerido"] == 2
+    assert t.loc["bb", "politica"] == "Reponer lo vendido" and t.loc["bb", "sugerido"] == 0   # le quedan 2 en bodega
     assert t.loc["cc", "sugerido"] == 0 and t.loc["dd", "sugerido"] == 0
-    assert t.loc["co", "politica"] == "No reponer"
+    # Un acontecimiento que vende en tres meses es recurrente y se repone hasta S, como cualquier título
+    assert t.loc["co", "clase"] == "Recurrente" and t.loc["co", "politica"] == "Reponer" and t.loc["co", "nivel_objetivo"] > 0
     # Las categorías suman el total de títulos (con «Sin categoría»)
     cats = r.categorias.set_index("categoria")
     assert cats.loc[["A", "B", "C", "D", "Sin categoría"], "titulos"].sum() == cats.loc["Total", "titulos"] == len(catalogo)
@@ -323,21 +348,49 @@ def test_la_demanda_se_cuenta_desde_enero_de_2025_aunque_haya_movimientos_anteri
     assert t["nivel_objetivo"] == demanda.nivel_objetivo(demanda.sba(desde_2025, 0.15), T, L, 0.90, tamanos)
 
 
-def test_solicitud_web_de_un_c_o_d_pasa_a_b_en_el_proximo_calculo():
+def test_solicitud_web_de_un_d_no_lo_repone():
     catalogo = _catalogo([{"id": "d", "titulo": "Quieto", "origen": "España", "precio_lista": 10000}])
     mov = _mov([("2025-01-01", "d", "inventario_inicial", 3, ""),
                 ("2026-03-01", "d", "venta_perdida", 1, "Web / WhatsApp")])
     hoja = _ventas([("2026-03-01", "d", 1, "", "Web / WhatsApp", "No había stock", "")])
     vacio = pd.DataFrame(columns=["id", "cantidad"])
-    # Recién anotada (sin marcar en «Ventas»): sigue en D, con el aviso
+    # Recién anotada (sin marcar en «Ventas»): sigue en D, con el aviso de que no se repone
     r = calcular(catalogo, mov, vacio, pd.DataFrame(), Parametros(), pd.Timestamp("2026-04-30"), hoja_ventas=hoja)
     t = r.titulos.set_index("id")
     assert t.loc["d", "categoria_gestion"] == "D" and bool(t.loc["d", "reclasificar"])
-    assert "pasa a B en el próximo cálculo" in t.loc["d", "alertas"]
-    # En el cálculo siguiente la fila ya está marcada: cuenta como venta neta y el título queda en B
+    assert "no se repone" in t.loc["d", "alertas"]
+    # En el cálculo siguiente la solicitud cuenta como venta neta, pero el título estaba en D: sigue en D
     hoja["descontado"] = "Anotada el 30-04-2026 (no mueve stock)"
+    r = calcular(catalogo, mov, vacio, pd.DataFrame(), Parametros(), pd.Timestamp("2026-04-30"), hoja_ventas=hoja,
+                 categorias_previas={"d": "D"})
+    t = r.titulos.set_index("id")
+    assert t.loc["d", "categoria_gestion"] == "D" and t.loc["d", "sugerido"] == 0
+
+
+def test_solicitud_web_de_un_c_pasa_a_b_en_el_proximo_calculo():
+    catalogo = _catalogo([{"id": "c", "titulo": "En consignación", "origen": "España", "precio_lista": 10000}])
+    mov = _mov([("2025-01-01", "c", "inventario_inicial", 3, ""),
+                ("2025-06-01", "c", "consignacion_salida", 1, ""),
+                ("2026-03-01", "c", "venta_perdida", 1, "Web / WhatsApp")])
+    hoja = _ventas([("2026-03-01", "c", 1, "", "Web / WhatsApp", "No había stock", "")])
+    vacio = pd.DataFrame(columns=["id", "cantidad"])
     r = calcular(catalogo, mov, vacio, pd.DataFrame(), Parametros(), pd.Timestamp("2026-04-30"), hoja_ventas=hoja)
-    assert r.titulos.set_index("id").loc["d", "categoria_gestion"] == "B"
+    t = r.titulos.set_index("id")
+    assert t.loc["c", "categoria_gestion"] == "C" and "pasa a B en el próximo cálculo" in t.loc["c", "alertas"]
+    hoja["descontado"] = "Anotada el 30-04-2026 (no mueve stock)"
+    r = calcular(catalogo, mov, vacio, pd.DataFrame(), Parametros(), pd.Timestamp("2026-04-30"), hoja_ventas=hoja,
+                 categorias_previas={"c": "C"})
+    assert r.titulos.set_index("id").loc["c", "categoria_gestion"] == "B"
+
+
+def test_d_agotado_avisa_que_decide_la_fundacion():
+    catalogo = _catalogo([{"id": "d", "titulo": "Quieto", "origen": "España", "precio_lista": 10000}])
+    mov = _mov([("2025-01-01", "d", "inventario_inicial", 1, ""), ("2026-03-01", "d", "venta", 1, "")])
+    vacio = pd.DataFrame(columns=["id", "cantidad"])
+    r = calcular(catalogo, mov, vacio, pd.DataFrame(), Parametros(), pd.Timestamp("2026-04-30"), categorias_previas={"d": "D"})
+    t = r.titulos.set_index("id")
+    assert t.loc["d", "categoria_gestion"] == "D" and t.loc["d", "sugerido"] == 0
+    assert "decide en Sveltia si sigue en el catálogo" in t.loc["d", "alertas"]
 
 
 def test_conteo_ciclico_por_categoria():
@@ -519,23 +572,23 @@ def test_proximo_embarque_es_la_ultima_importacion_mas_t():
     assert e["España"][0] is None and e["España"][1] == pd.Timestamp("2026-10-01")  # sin importaciones: vencido
 
 
-def test_argentina_embarca_en_abril_agosto_y_diciembre():
+def test_argentina_embarca_en_febrero_mayo_agosto_y_noviembre():
     from inventario import pedido
     catalogo = _catalogo([{"id": "a", "titulo": "a", "origen": "Argentina", "precio_lista": 1}])
     casos = (  # última llegada, fecha de cálculo, próximo pedido
-        ("2026-03-03", "2026-10-15", "2026-12-01"),    # no es la última llegada más T
-        ("2026-03-03", "2026-12-01", "2026-12-01"),    # diciembre en curso y todavía no llega: toca ahora
-        ("2026-12-10", "2026-12-15", "2027-04-01"),    # el de diciembre ya llegó
-        ("2027-04-20", "2027-05-01", "2027-08-01"),    # agosto: el que viaja con los calendarios
-        ("2027-08-10", "2027-08-15", "2027-12-01"),
+        ("2026-03-03", "2026-10-15", "2026-11-01"),    # no es la última llegada más T
+        ("2026-03-03", "2026-11-01", "2026-11-01"),    # noviembre en curso y todavía no llega: toca ahora
+        ("2026-11-10", "2026-11-15", "2027-02-01"),    # el de noviembre ya llegó
+        ("2027-05-20", "2027-06-01", "2027-08-01"),    # agosto: el que viaja con los calendarios
+        ("2027-08-10", "2027-08-15", "2027-11-01"),
     )
     for llegada, corte, esperado in casos:
         mov = _mov([(llegada, "a", "importacion", 3)])
         proximo = pedido.proximos_embarques(mov, catalogo, Parametros(), pd.Timestamp(corte))["Argentina"][1]
         assert proximo == pd.Timestamp(esperado), (llegada, corte)
-        assert proximo.month in (4, 8, 12) and proximo.day == 1
+        assert proximo.month in (2, 5, 8, 11) and proximo.day == 1
     # Sin ninguna importación registrada también cae en uno de esos meses
-    assert pedido.proximos_embarques(_mov([]), catalogo, Parametros(), pd.Timestamp("2026-09-15"))["Argentina"][1] == pd.Timestamp("2026-12-01")
+    assert pedido.proximos_embarques(_mov([]), catalogo, Parametros(), pd.Timestamp("2026-09-15"))["Argentina"][1] == pd.Timestamp("2026-11-01")
 
 
 def test_espana_pide_cada_6_meses_desde_la_ultima_llegada():
@@ -548,11 +601,11 @@ def test_espana_pide_cada_6_meses_desde_la_ultima_llegada():
 def test_t_y_l_de_la_politica_vigente_con_observado_como_comparacion():
     from inventario import importaciones
     p = cargar_parametros()
-    assert (p.intervalo_meses("España"), p.intervalo_meses("Argentina")) == (6, 4)
+    assert (p.intervalo_meses("España"), p.intervalo_meses("Argentina")) == (6, 3)
     assert p.origen("España").plazo_dias == 39 and p.origen("Argentina").plazo_dias == 5.5
-    assert p.origen("Argentina").meses_embarque == [4, 8, 12] and p.nivel_servicio == 0.90 and p.alfa_suavizado == 0.15
+    assert p.origen("Argentina").meses_embarque == [2, 5, 8, 11] and p.nivel_servicio == 0.90 and p.alfa_suavizado == 0.15
     tres = importaciones.efectivos(_embarques("Argentina", ["2026-01-10", "2026-04-10", "2026-07-10"]), p)["Argentina"]
-    assert tres["texto_T"] == "Política: cada 4 meses (abril, agosto y diciembre). Observado: cada 3 meses (3 embarques)"
+    assert tres["texto_T"] == "Política: cada 3 meses (febrero, mayo, agosto y noviembre). Observado: cada 3 meses (3 embarques)"
 
 
 def test_los_calendarios_se_piden_a_argentina():
@@ -719,8 +772,8 @@ def test_b_cuenta_desde_la_ultima_llegada_del_origen_no_desde_el_inicio():
                           {"id": "b2", "titulo": "b2", "origen": "España", "precio_lista": 1000},
                           {"id": "otro", "titulo": "otro", "origen": "España", "precio_lista": 1000},
                           {"id": "arg", "titulo": "arg", "origen": "Argentina", "precio_lista": 1000}])
-    mov = _mov([("2024-12-01", "b1", "inventario_inicial", 9), ("2024-12-01", "b2", "inventario_inicial", 9),
-                ("2024-12-01", "arg", "inventario_inicial", 9),
+    mov = _mov([("2024-12-01", "b1", "inventario_inicial", 9), ("2024-12-01", "b2", "inventario_inicial", 2),
+                ("2024-12-01", "arg", "inventario_inicial", 3),
                 ("2025-03-10", "b1", "venta", 4),                     # antes de la última llegada de España: ya se repuso
                 ("2026-07-10", "b2", "venta", 2),                     # después
                 ("2026-06-01", "otro", "importacion", 5),             # la última llegada de España es de OTRO título
@@ -738,7 +791,7 @@ def test_corregir_inventario_no_cuenta_como_llegada():
                 ("2026-07-10", "b", "venta", 2)])
     corregido = pd.concat([mov, _mov([("2026-08-20", "b", "importacion", 3)]).assign(documento="Cambio en Inventario")], ignore_index=True)
     t = calcular(catalogo, corregido, _sin_transito(), pd.DataFrame(), Parametros(), pd.Timestamp("2026-08-31")).titulos.set_index("id")
-    assert t.loc["b", "sugerido"] == 2                # el conteo del 20-08 no es un embarque: lo vendido el 10-07 sigue contando
+    assert t.loc["b", "vendido_desde_importacion"] == 2   # el conteo del 20-08 no es un embarque: lo vendido el 10-07 sigue contando
     from inventario import pedido
     solo_cambio = _mov([("2026-08-20", "b", "importacion", 3)]).assign(documento="Cambio en Inventario")
     assert pedido.proximos_embarques(solo_cambio, catalogo, Parametros(), pd.Timestamp("2026-08-31"))["España"][0] is None
@@ -1081,55 +1134,19 @@ def test_aviso_de_aceleracion_en_el_calculo():
                                                                   [1, 1, 1, 1, 2, 2, 2])   # S no cambia
 
 
-# ---------- Aviso de evento que sigue vendiéndose (clase Coyuntural) ----------
+# ---------- Sin clase para los acontecimientos ----------
 from inventario import lenguaje  # noqa: E402
 
 
-def test_evento_persiste_cuenta_meses_con_venta_en_los_ultimos_6():
-    tres = np.array([0] * 15 + [4, 0, 1, 0, 2, 0], dtype=float)
-    assert demanda.meses_con_venta_recientes(tres, 6) == 3 and demanda.evento_persiste(tres, 6, 3)
-    dos = np.array([5] * 15 + [0, 9, 0, 0, 9, 0], dtype=float)           # lo anterior a los 6 meses no cuenta
-    assert demanda.meses_con_venta_recientes(dos, 6) == 2 and not demanda.evento_persiste(dos, 6, 3)
-    assert not demanda.evento_persiste(np.array([1, 1], dtype=float), 6, 3)   # serie más corta que la revisión
-
-
-def _calculo_con_ventas(meses_co, meses_in=()):
-    catalogo = _catalogo([{"id": "co", "titulo": "Evento", "origen": "España", "precio_lista": 20000, "clase_manual": "Coyuntural"},
-                          {"id": "in", "titulo": "Fondo", "origen": "España", "precio_lista": 20000}])
-    filas = [("2024-12-01", "co", "inventario_inicial", 40), ("2024-12-01", "in", "inventario_inicial", 40)]
-    filas += [(f"{m}-10", "co", "venta", 2) for m in meses_co] + [(f"{m}-10", "in", "venta", 2) for m in meses_in]
+def test_una_marca_antigua_de_acontecimiento_se_ignora_y_manda_la_venta():
+    """Solo «Estacional» se marca a mano; cualquier otra marca se ignora y el título se clasifica por sus meses con venta."""
+    catalogo = _catalogo([{"id": "co", "titulo": "Evento", "origen": "España", "precio_lista": 20000, "clase_manual": "Coyuntural"}])
+    filas = [("2024-12-01", "co", "inventario_inicial", 40)] + [(f"{m}-10", "co", "venta", 2) for m in ("2025-09", "2025-10", "2026-03", "2026-08")]
     r = calcular(catalogo, _mov(filas), pd.DataFrame(columns=["id", "cantidad"]), pd.DataFrame(), Parametros(), pd.Timestamp("2026-08-31"))
-    return r, r.titulos.set_index("id")
-
-
-def test_coyuntural_con_venta_en_3_de_6_meses_recibe_el_aviso_y_no_cambia():
-    from inventario.modelo import AVISO_EVENTO_PERSISTE
-    recientes = ("2026-03", "2026-05", "2026-08")
-    r, t = _calculo_con_ventas(("2025-09", "2025-10") + recientes, meses_in=("2025-09",) + recientes)
-    assert bool(t.loc["co", "evento_persiste"]) and AVISO_EVENTO_PERSISTE in t.loc["co", "alertas"]
-    assert t.loc["co", "meses_con_venta_recientes"] == 3
-    # El aviso no cambia la clase, S ni la política
-    assert t.loc["co", "clase"] == "Coyuntural" and t.loc["co", "nivel_objetivo"] == 0 and t.loc["co", "politica"] == "No reponer"
-    assert t.loc["co", "sugerido"] == 0 and t.loc["co", "categoria_gestion"] == "A"
-    # Un intermitente con las mismas ventas recientes nunca lo recibe
-    assert t.loc["in", "clase"] == "Intermitente" and not bool(t.loc["in", "evento_persiste"])
-    assert "Sigue vendiéndose" not in t.loc["in", "alertas"]
-    # «Esta semana» lo lista con su código y los meses con venta
+    t = r.titulos.set_index("id").loc["co"]
+    assert t["clase"] == "Recurrente" and t["categoria_gestion"] == "A" and t["politica"] == "Reponer" and t["nivel_objetivo"] > 0
     semana = lenguaje.esta_semana(r.titulos, r.pedido_resumen, r.pedido, r.fecha_corte, r.errores)
-    assert semana["eventos"] == [{"id": "co", "titulo": "Evento", "meses_con_venta": 3}]
-    hoja = lenguaje.hoja_esta_semana(semana)
-    i = hoja.iloc[:, 0].tolist().index("EVENTOS QUE SIGUEN VENDIÉNDOSE (1)")
-    assert lenguaje.es_titulo_seccion(hoja.iloc[i, 0])
-    assert tuple(hoja.iloc[i + 1]) == ("Evento", "co · venta en 3 de los últimos 6 meses")
-
-
-def test_coyuntural_con_venta_en_2_de_6_meses_no_recibe_el_aviso():
-    r, t = _calculo_con_ventas(("2025-09", "2025-10", "2025-11", "2026-05", "2026-08"))
-    assert not bool(t.loc["co", "evento_persiste"]) and "Sigue vendiéndose" not in t.loc["co", "alertas"]
-    assert t.loc["co", "clase"] == "Coyuntural" and t.loc["co", "nivel_objetivo"] == 0 and t.loc["co", "politica"] == "No reponer"
-    semana = lenguaje.esta_semana(r.titulos, r.pedido_resumen, r.pedido, r.fecha_corte, r.errores)
-    assert semana["eventos"] == []
-    assert not any(str(a).startswith("EVENTOS QUE SIGUEN") for a in lenguaje.hoja_esta_semana(semana).iloc[:, 0])
+    assert "eventos" not in semana
 
 
 # ---------- Disponibilidad en el sitio ----------

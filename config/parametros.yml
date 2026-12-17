@@ -14,8 +14,8 @@ alfa_suavizado: 0.15
 
 # Embarques por origen. Todo origen distinto de Argentina se trata como España.
 # intervalo_embarque_meses (T): España 6 meses, el de menor arrepentimiento en 108 escenarios simulados.
-#   Argentina 4 meses, el de menor arrepentimiento con el costo del envío que incluye los adicionales (noviembre de 2026).
-# meses_embarque: meses fijos en que toca el pedido. Argentina en abril, agosto y diciembre; el de agosto viaja junto
+#   Argentina 3 meses, el de menor arrepentimiento con el costo del envío que incluye los adicionales (diciembre de 2026).
+# meses_embarque: meses fijos en que toca el pedido. Argentina en febrero, mayo, agosto y noviembre; el de agosto viaja junto
 #   con el pedido anual de calendarios (debe llegar antes de septiembre) y su costo fijo se paga una sola vez. El próximo es el
 #   siguiente de esos meses. Sin meses_embarque (España), el próximo es la última llegada de «Importaciones» más T.
 # plazo_dias (L): plazo de reposición. Argentina 5,5 días (declarado y observado). España 39 días: mediana observada de
@@ -45,8 +45,8 @@ origenes:
       fuente: "Regresión de lo facturado contra el peso de los 4 envíos postales. Por DHL costó 52 % más"
     aduana: {iva: 0.19, seguro: 0.02, arancel: 0, tasas: 0.015}
   - nombre: Argentina
-    intervalo_embarque_meses: 4
-    meses_embarque: [4, 8, 12]
+    intervalo_embarque_meses: 3
+    meses_embarque: [2, 5, 8, 11]
     plazo_dias: 5.5
     peso_medio_kg: 0.148
     aduana: {iva: 0.19, seguro: 0.02, arancel: 0, tasas: 0, flete_fijo: 41.2, flete_por_kg: 5.41}

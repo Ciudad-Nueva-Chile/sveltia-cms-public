@@ -130,7 +130,7 @@ Reglas que ordenan todo:
   portada: "/assets/portadas/CN-0002.jpg"
   oculto: false                    # true: no se publica (desde Sveltia)
   destacado: false                 # true: aparece en la portada
-  inventario_tipo: ""              # Estacional / Coyuntural (para el modelo)
+  inventario_tipo: ""              # Estacional (para el modelo)
   inventario_decision: ""          # política manual (para el modelo)
   inventario_reemplaza: ""         # temporada: código de la ficha del año anterior
   peso_kg: ""                      # peso de un ejemplar; vacío = promedio del origen
@@ -482,7 +482,7 @@ por valor**, que deja de usarse en la política, la planilla y el panel.
 
 | Categoría | Criterio de asignación | Se repone |
 |---|---|---|
-| **A** | Clase Intermitente, Regular, Estacional o Coyuntural (9.5) | Sí, según su clase (9.7) |
+| **A** | Clase Recurrente o Estacional (9.5) | Sí, según su clase (9.7) |
 | **B** | Clase Esporádica: venta neta en uno o dos meses de la ventana | Sí, lo vendido desde el embarque anterior |
 | **C** | Con existencias, sin venta neta en la ventana y con salida en guía de despacho (`consignacion_salida`) en la ventana | No |
 | **D** | Con existencias, sin venta neta ni salida en guía | No |
@@ -507,15 +507,11 @@ Se cuenta k, el número de meses de la ventana con demanda neta positiva:
 |---|---|---|
 | 0 | Sin venta neta | |
 | 1 o 2 | **Esporádica** | No hay serie suficiente para estimar: se decide, no se estima (categoría B) |
-| 3 o más | **Intermitente** | Si además ADI < 1,32 y CV² < 0,49, **Regular**, con el mismo trato |
+| 3 o más | **Recurrente** | Se estima con SBA y tiene nivel objetivo |
 
-**Estacional** (calendarios y agendas) y **Coyuntural** (línea Carlo Acutis) se marcan a mano en Sveltia («Inventario: tipo
-especial») y mandan sobre lo calculado. La clase «Puntual» desaparece: se funde en Esporádica.
-
-La marca Coyuntural no se quita sola, así que un título marcado nunca tiene nivel objetivo aunque se siga vendiendo todos
-los meses. Para eso está el aviso «Sigue vendiéndose» (9.9): salta cuando el título tiene venta neta positiva en 3 o más de
-los últimos 6 meses. El aviso no cambia la clase, S ni la política: Roberto decide si quita la
-marca en Sveltia, y desde el cálculo siguiente el título se clasifica por sus ventas como cualquier otro.
+**Estacional** (calendarios y agendas) se marca a mano en Sveltia («Inventario: tipo especial») y manda sobre lo
+calculado. No hay una clase para los acontecimientos: un título que vende mucho por un evento se clasifica por sus meses
+con venta como cualquier otro, porque si la venta se mantiene la demanda ya no es puntual y necesita nivel objetivo.
 
 ADI y CV² (Syntetos, Boylan y Croston, 2005) se siguen calculando como indicadores informativos, con los cortes 1,32 y
 0,49 de la literatura:
@@ -523,11 +519,13 @@ ADI y CV² (Syntetos, Boylan y Croston, 2005) se siguen calculando como indicado
 ADI = n / k                         (intervalo medio entre meses con demanda)
 CV² = (σ(x) / μ(x))²                (variabilidad del tamaño cuando hay demanda, σ poblacional)
 ```
-y se muestran en el panel, donde permiten ver si una obra se comporta como suave, errática, intermitente o grumosa.
+y se muestran en el panel, donde permiten ver si una obra se comporta como suave, errática, intermitente o grumosa. El
+cuadrante no cambia la clase: según esos autores, solo la zona suave pediría Croston sin corrección, y en las otras tres
+corresponde SBA.
 
 ### 9.6 Pronóstico mensual (`demanda.pronosticar`)
 
-Para las clases Intermitente y Regular se usa **SBA** (Croston, 1972, con la corrección de Syntetos y Boylan, 2005), con
+Para la clase Recurrente se usa **SBA** (Croston, 1972, con la corrección de Syntetos y Boylan, 2005), con
 α = `alfa_suavizado` (0,15), un valor bajo o moderado porque una venta aislada no debe mover en exceso el pronóstico.
 **α es un supuesto abierto**, no un valor estimado con datos. Solo se actualiza en los meses con demanda, con q = meses
 transcurridos desde la anterior:
@@ -546,9 +544,8 @@ La política se asigna por categoría. La «decisión manual» de Sveltia manda 
 
 | Categoría y clase | Política | Cuánto |
 |---|---|---|
-| A Intermitente o Regular | **Reponer** | Hasta el nivel objetivo S |
+| A Recurrente | **Reponer** | Hasta el nivel objetivo S |
 | A Estacional | **Temporada** | Un pedido anual que debe llegar antes de septiembre. Cantidad de la última temporada completa |
-| A Coyuntural | **No reponer** | Se atiende por reacción. Si se sigue vendiendo, sale el aviso «Sigue vendiéndose» (9.9), que no cambia la política |
 | B | **Reponer lo vendido** | Unidades netas vendidas desde el embarque anterior, es decir, la última llegada registrada del origen donde se compra (o la del propio título, si es más reciente), menos lo que ya viene en camino. Corregir «Inventario» no cuenta como llegada. Sin stock de seguridad |
 | C y D | **No reponer** | El sistema solo los muestra con su valor |
 | Sin categoría | **A pedido** | No se mantiene stock |
@@ -556,7 +553,7 @@ La política se asigna por categoría. La «decisión manual» de Sveltia manda 
 La regla de B es la lectura del diseño de «lo vendido desde el embarque anterior». Las
 políticas «Stock mínimo» y «Liquidar o revisar» ya no se asignan automáticamente.
 
-**Nivel objetivo S** (solo A Intermitente o Regular): el nivel hasta el que se repone en cada embarque. T y L son
+**Nivel objetivo S** (solo A Recurrente): el nivel hasta el que se repone en cada embarque. T y L son
 siempre los de la política (`config/parametros.yml`) del país de la **edición** del libro (origen editorial). Los observados en
 «Importaciones» solo se muestran como comparación (9.8). Es el **percentil
 95 de la venta en T + L según un modelo compuesto**: los pedidos llegan como una
@@ -584,23 +581,23 @@ Un stock negativo es un error de datos: se avisa («Stock negativo») y cuenta c
 - Estacional con ficha nueva cada año (ANGELES 2026 → ANGELES 2027): en Sveltia, el campo «Reemplaza a (código)» liga la ficha
   nueva con la anterior. El pedido usa la venta de la última temporada de ambas y la ficha anterior deja de pedirse. Una ficha
   de temporada sin ventas ni reemplazo avisa «Temporada sin historia», y un reemplazo cuyo código no tiene ventas también avisa.
-- **T** es el intervalo entre embarques del origen, en meses (`intervalo_embarque_meses`): 4 meses desde Argentina, en abril, agosto y diciembre (`meses_embarque`), y 6 meses desde España. Todo origen
-  distinto de Argentina se trata como España. El de España sale de un modelo de reposición coordinada (mínimo arrepentimiento en 108 escenarios simulados), con tasa de costo de capital de 15 % anual dentro de un rango de 10 % a 20 %. El de Argentina es el de menor arrepentimiento con el costo del envío que incluye los adicionales (noviembre de 2026); es sensible al costo de los envíos chicos y debe revisarse con la primera factura de un envío bajo 10 kg.
+- **T** es el intervalo entre embarques del origen, en meses (`intervalo_embarque_meses`): 3 meses desde Argentina, en febrero, mayo, agosto y noviembre (`meses_embarque`), y 6 meses desde España. Todo origen
+  distinto de Argentina se trata como España. El de España sale de un modelo de reposición coordinada (mínimo arrepentimiento en 108 escenarios simulados), con tasa de costo de capital de 15 % anual dentro de un rango de 10 % a 20 %. El de Argentina es el de menor arrepentimiento con el costo del envío que incluye los adicionales (diciembre de 2026); depende de esos adicionales y debe revisarse con las primeras facturas de los embarques de tres meses.
 - **L** es el plazo de reposición, en días (`plazo_dias`): Argentina 5,5 y España 39 (mediana observada).
 - **El nivel de servicio de 90 % es un criterio y no el resultado de una optimización**, porque el costo del quiebre no
   puede estimarse con el registro. Se eligió en noviembre de 2026 comparando niveles de 70 a 98 % en una prueba fuera de muestra
-  sobre los 20 meses de la ventana: con S al 90 %, los títulos intermitentes atendieron el 87 % de la venta desde Argentina y
-  el 77 % desde España (con 95 % habrían sido el 92 % y el 83 %, con más capital en S; sin colchón, el 63 % y el 49 %). El
+  sobre los 20 meses de la ventana: con S al 90 %, los títulos recurrentes atendieron el 89 % de la venta desde Argentina y
+  el 77 % desde España (con 95 % habrían sido el 94 % y el 83 %, con más capital en S; sin colchón, el 68 % y el 49 %). El
   nivel es la probabilidad de no agotarse en el ciclo, no la parte de la demanda que se atiende. Con 90 %, el stock de
-  seguridad (S menos la venta esperada) es el 57 % de S; con 95 % era el 65 %. No hay un punto de quiebre claro entre 85 y
-  95 %, y por debajo de 90 % el servicio desde España cae con rapidez. Las muestras son chicas (21 y 16 títulos, 17 y 14
+  seguridad (S menos la venta esperada) es el 53 % de S. No hay un punto de quiebre claro entre 85 y
+  95 %, y por debajo de 90 % el servicio desde España cae con rapidez. Las muestras son chicas (27 y 16 títulos, 18 y 14
   períodos que se solapan).
 
 ### 9.8 Pedido por embarque y dónde comprar (`pedido.sugerir`)
 
 Los pedidos se hacen en **embarques programados** por origen, no cada vez que un título baja de un punto:
 
-- **Argentina**: en abril, agosto y diciembre (`meses_embarque`), el de agosto junto con el pedido anual de calendarios, para
+- **Argentina**: en febrero, mayo, agosto y noviembre (`meses_embarque`), el de agosto junto con el pedido anual de calendarios, para
   que el envío se pague una sola vez. El próximo pedido es el siguiente de esos meses, no la última llegada más T. El mes en
   curso cuenta mientras su embarque no haya llegado.
 - **España**: cada 6 meses desde su última llegada registrada en «Importaciones». Si no tiene llegadas ahí, se usa la última
@@ -612,8 +609,8 @@ T observado = mediana de los días entre fechas de llegada distintas del país, 
 L observado = mediana de (fecha de llegada − fecha de pedido), en las filas que tienen ambas                (÷ 30 → meses)
 ```
 S y la fecha del próximo embarque usan **siempre** los T y L de la política (`config/parametros.yml`: Argentina
-4 meses, en abril, agosto y diciembre, y 5,5 días, España 6 meses y 39 días). Lo observado se muestra cuando hay **3 o más embarques** con datos del país,
-por ejemplo «Política: cada 4 meses (abril, agosto y diciembre). Observado: cada 3 meses (4 embarques) · plazo 5,5 días. Observado: 6 días (3
+3 meses, en febrero, mayo, agosto y noviembre, y 5,5 días, España 6 meses y 39 días). Lo observado se muestra cuando hay **3 o más embarques** con datos del país,
+por ejemplo «Política: cada 3 meses (febrero, mayo, agosto y noviembre). Observado: cada 2,5 meses (5 embarques) · plazo 5,5 días. Observado: 6 días (3
 embarques)». Se ve en «Análisis técnico» (columna `t_y_l`), en «Esta semana», en «Pedido sugerido» y en el panel. Si lo
 observado se aleja de la política, quien mantiene el sistema decide si actualiza `parametros.yml`.
 
@@ -685,8 +682,7 @@ poco», «Reponer lo vendido», «Temporada», «conviene desde Argentina: US$ �
 | Te los pidieron y no había | Filas «No había stock» de los últimos 90 días |
 | Bajas sin venta anotada | Bajas de bodega deducidas hoy sin fila en «Ventas» (cuando ya se usa Ventas) |
 | Solicitud del canal | Título C o D con una solicitud del canal web recién anotada: pasa a B en el próximo cálculo |
-| Se vende más rápido | Clase Intermitente, Regular o Esporádica cuyo ritmo de los últimos 3 meses es al menos 2 veces el de los 18 anteriores, con 3 o más unidades netas en esos 3 meses: «Se vende más rápido que antes: revisa si conviene pedir más que el nivel objetivo». No cambia S |
-| Sigue vendiéndose | Clase Coyuntural con venta neta positiva en 3 o más de los últimos 6 meses: «Sigue vendiéndose: el evento ya no parece puntual. Revisa si conviene quitar la marca Coyuntural en Sveltia para que el título tenga nivel objetivo.» No cambia la clase, S ni la política. En «Esta semana» va en la lista «Eventos que siguen vendiéndose», con el código y los meses con venta |
+| Se vende más rápido | Clase Recurrente o Esporádica cuyo ritmo de los últimos 3 meses es al menos 2 veces el de los 18 anteriores, con 3 o más unidades netas en esos 3 meses: «Se vende más rápido que antes: revisa si conviene pedir más que el nivel objetivo». No cambia S |
 
 Otros indicadores: `cobertura = Bodega / ritmo mensual` (meses), `valor_bodega = Bodega × precio_lista`, y por categoría los
 títulos, ejemplares y valor a precio de venta. De «Ventas», últimos 12 meses: unidades vendidas, porcentaje de unidades con
@@ -720,7 +716,7 @@ vigencia». Las fechas salen de las columnas «vigente desde» de la pestaña Co
 | `nivel_servicio` | 0,90 | 9.7 | **Criterio**, no optimización |
 | `alfa_suavizado` | 0,15 | 9.6 | **Supuesto abierto** (rango 0,05 a 0,20) |
 | `origenes[].intervalo_embarque_meses` (T) | España 6 y Argentina 4 | 9.7 | España: mínimo arrepentimiento en 108 escenarios simulados. Argentina: el de menor arrepentimiento con el envío que incluye adicionales |
-| `origenes[].meses_embarque` | Argentina [4, 8, 12] | 9.8 | El embarque de agosto viaja con los calendarios |
+| `origenes[].meses_embarque` | Argentina [2, 5, 8, 11] | 9.8 | El embarque de agosto viaja con los calendarios |
 | `origenes[].peso_medio_kg` | Argentina 0,148 y España 0,43 | 9.8 | Peso de un ejemplar si la ficha no trae «Peso (kg)» |
 | `origenes[].envio` | Argentina: tarifa DHL de la CAL + 30 % de adicionales. España: € 55,6 + € 7,96 por kilo | 9.8 | Costo aproximado del envío por peso |
 | `origenes[].aduana` | IVA 19 %, seguro presunto 2 %, arancel 0, tasas postales 1,5 %, flete de aduana desde Argentina | 9.8 | Impuestos aproximados del envío |
@@ -737,7 +733,7 @@ vigencia». Las fechas salen de las columnas «vigente desde» de la pestaña Co
 | `DIAS_CONSIGNACION_ANTIGUA` | 365 | 9.9 | Criterio de operación |
 | `MESES_TIPO_CAMBIO` / `MESES_FACTORES` / `MESES_LISTA_PRECIOS` | 6 / 12 / 12 | 9.9 | Umbrales de los avisos de caducidad |
 | `ACELERACION_MESES_RECIENTES` / `ACELERACION_MESES_PREVIOS` / `ACELERACION_FACTOR` / `ACELERACION_MINIMO_UNIDADES` | 3 / 18 / 2 / 3 | 9.9 | Aviso de aceleración (el modelo supone que el futuro se parece a la ventana) |
-| `COYUNTURAL_MESES_REVISION` / `COYUNTURAL_MESES_CON_VENTA` | 6 / 3 | 9.9 | Aviso «Sigue vendiéndose» de la clase Coyuntural. Parámetros técnicos: no están en Sveltia ni en la planilla |
+| `MESES_VENTA_RECIENTE` | 6 | 9.9 | Meses que revisa la columna informativa «meses con venta recientes». Parámetro técnico: no está en Sveltia ni en la planilla |
 
 
 En la planilla (porque son sensibles o cambian seguido): factores de costo y tipo de cambio (Configuración) y
@@ -752,8 +748,8 @@ ejemplo, no los reales). Demanda de los últimos 20 meses:
 
 | Paso | Cálculo | Resultado |
 |---|---|---|
-| Clase | k = 9 meses con demanda, que son 3 o más | **Intermitente** (ADI = 20/9 = 2,22 y CV² = 0,195 solo informativos) |
-| Categoría | Clase Intermitente | **A** |
+| Clase | k = 9 meses con demanda, que son 3 o más | **Recurrente** (ADI = 20/9 = 2,22 y CV² = 0,195 solo informativos) |
+| Categoría | Clase Recurrente | **A** |
 | Pronóstico | SBA con α = 0,15 | **λ = 0,75 ejemplares/mes** |
 | Horizonte | T = 6 meses (España) más L = 39/30 de mes | 7,3 meses |
 | Venta esperada | 0,75 × 7,3 | 5,47 ejemplares |
@@ -763,7 +759,7 @@ ejemplo, no los reales). Demanda de los últimos 20 meses:
 | Costos | neto = 23.800 / 1,19 = $20.000, que son US$ 21,05 | |
 | España | FOB 0,45 es **US$ 9,47**. Costo en bodega 0,60 es US$ 12,63 | |
 | Vía Argentina | FOB 0,50 es **US$ 10,53**. Costo en bodega 0,57 es US$ 12,00 | El comparador usa FOB: España, US$ 9,47 |
-| Con T de Argentina | T = 4 meses más 5,5/30: media 0,75 × 4,18 = 3,14, es decir S = 7 | El plazo del origen cambia el nivel objetivo |
+| Con T de Argentina | T = 3 meses más 5,5/30: media 0,75 × 3,18 = 2,39, es decir S = 5 | El plazo del origen cambia el nivel objetivo |
 | Decisión | Por valor FOB conviene comprar desde España. Si no se hace ese envío y la combinación cubre todo, el título se compra en Argentina | Depende de la combinación de menor Total, con el envío estimado por peso |
 
 ---
@@ -811,7 +807,7 @@ ejemplo, no los reales). Demanda de los últimos 20 meses:
 | Para… | Dónde |
 |---|---|
 | Cambiar precio, sinopsis o portada; ocultar o destacar un libro; agregar un libro | Sveltia → Libros |
-| Marcar un libro como estacional/coyuntural o fijar su política | Sveltia → Libros → campos «Inventario» |
+| Marcar un libro como estacional o fijar su política | Sveltia → Libros → campos «Inventario» |
 | Ligar el calendario nuevo con el del año anterior | Sveltia → Libros → «Reemplaza a (código)» |
 | Cambiar textos, WhatsApp, anuncio, categorías | Sveltia → Ajustes / Páginas |
 | Ajustar el modelo (nivel de servicio, α, T, L, meses de pedido) | `config/parametros.yml`, a mano, solo quien mantiene el sistema |
@@ -835,7 +831,7 @@ envíos responden al instante.
 - La cuadratura «ya lo bajé a mano» solo funciona el mismo día del cálculo. Corregir una venta ya descontada exige
   corregir también «En bodega».
 - Las ventas con descuento cuentan como demanda normal: una oferta grande sube el pronóstico por un tiempo.
-- El modelo supone que el futuro se parece a los últimos 20 meses (para los eventos existe la clase Coyuntural, que se marca y se quita a mano; el aviso «Sigue vendiéndose» recuerda revisarla).
+- El modelo supone que el futuro se parece a los últimos 20 meses (un título que vende por un acontecimiento se clasifica por sus meses con venta; el aviso «Se vende más rápido» marca los aumentos bruscos).
 - Los dólares dependen de factores de costo estimados por origen.
 - El flete no se calcula por peso: el catálogo no tiene el peso de cada título, así que el costo de cada envío lo anota Roberto.
 - Varios valores son supuestos o criterios y no mediciones: el nivel de servicio de 90 %, que los pedidos lleguen como Poisson, α = 0,15,
@@ -876,7 +872,7 @@ envíos responden al instante.
 | Modelo compuesto | Venta = suma de pedidos, con el número de pedidos Poisson y el tamaño de cada uno sorteado de los registrados. Con él se calcula S (percentil 90) |
 | Nivel de servicio | Probabilidad de no quedarse sin stock durante el horizonte de protección |
 | S (nivel objetivo) | Nivel de existencias hasta el que se repone en cada embarque |
-| Embarque programado | Importación que se hace cada T meses por origen (4 meses desde Argentina, en abril, agosto y diciembre; 6 desde España) |
+| Embarque programado | Importación que se hace cada T meses por origen (3 meses desde Argentina, en febrero, mayo, agosto y noviembre; 6 desde España) |
 | FOB | Valor de la mercadería en origen, sin flete ni impuestos |
 | Costo puesto en bodega | FOB + flete + seguro + impuestos, por ejemplar |
 | Demanda censurada | Demanda no observada porque no había stock |

@@ -20,11 +20,14 @@ CATEGORIAS = ("A", "B", "C", "D")
 # Ventana de clasificación: los últimos 20 meses hasta la fecha de cálculo. Sobre ella se cuentan k, ADI y CV², y se
 # asignan la clase de demanda y la categoría A, B, C o D.
 HISTORIA_MESES = 20
+# Un título que vendió un solo ejemplar en la ventana y no se vende hace 12 meses o más ya no vale la pena reponerlo:
+# pasa a la categoría D, que no se repone.
+MESES_VENTA_UNICA_ANTIGUA = 12
 # La demanda se cuenta desde enero de 2025, inicio de la gestión actual; los movimientos anteriores solo sirven para las
 # existencias.
 INICIO_DEMANDA = "2025-01-01"
-# Cortes de Syntetos, Boylan y Croston (2005). Solo informativos: separan Regular de Intermitente y ubican cada libro en
-# el gráfico ADI–CV².
+# Cortes de Syntetos, Boylan y Croston (2005). Solo informativos: ubican cada libro en el gráfico ADI–CV². No cambian la
+# clase, porque fuera de la zona suave el método es siempre SBA.
 CORTE_ADI = 1.32
 CORTE_CV2 = 0.49
 # Frecuencia de conteo físico por categoría (estructura de Flores y Whybark, 1987): conteo mensual para A, semestral para B
@@ -42,12 +45,8 @@ ACELERACION_MESES_PREVIOS = 18
 ACELERACION_FACTOR = 2
 ACELERACION_MINIMO_UNIDADES = 3
 
-# ---------- Aviso de evento que sigue vendiéndose (no cambia la clase, S ni la política) ----------
-# La clase Coyuntural se marca a mano y no tiene nivel objetivo. El aviso salta cuando una obra coyuntural registra venta
-# neta positiva en 3 o más de los últimos 6 meses. Quitar la marca en Sveltia lo decide quien administra el catálogo; el
-# cálculo solo avisa.
-COYUNTURAL_MESES_REVISION = 6
-COYUNTURAL_MESES_CON_VENTA = 3
+# Meses que revisa la columna «meses con venta recientes» del resultado (informativa).
+MESES_VENTA_RECIENTE = 6
 
 # ---------- Avisos de caducidad de datos externos ----------
 MESES_TIPO_CAMBIO = 6       # el tipo de cambio de la pestaña Configuración se revisa al menos cada 6 meses

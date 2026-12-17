@@ -263,7 +263,7 @@ def sugerir(titulos: pd.DataFrame, costos: pd.DataFrame, p: Parametros, fecha_co
 
     filas, ahorro = [], 0.0
     for f, cant, o, ops in mejor["lineas"]:
-        motivo = {"Reponer": "Bajo el nivel objetivo S", "Reponer lo vendido": "Reponer lo vendido desde el embarque anterior",
+        motivo = {"Reponer": "Bajo el nivel objetivo S", "Reponer lo vendido": "Agotado: reponer lo vendido desde el embarque anterior",
                   "Temporada": "Pedido de temporada, debe llegar antes de septiembre"}.get(f.politica, f.politica)
         otras = {k: v for k, v in ops.items() if k != o and not math.isnan(v[1])}
         if otras and not math.isnan(ops[o][1]):

@@ -2,7 +2,7 @@
 
 Los títulos, ISBN y precios de lista son públicos (están en el sitio). Todo lo demás es inventado:
 clientes, fechas, cantidades, existencias, importaciones y costos. La mezcla de patrones imita la
-del análisis real (la mayoría de los títulos se vende de forma esporádica, unos pocos son coyunturales
+del análisis real (la mayoría de los títulos se vende de forma esporádica, unos pocos venden mucho por un acontecimiento
 o estacionales), pero ninguna cifra corresponde a la operación de la Fundación.
 
 Uso:
@@ -42,9 +42,9 @@ def leer_libros(carpeta: Path) -> pd.DataFrame:
 
 
 def elegir_catalogo(libros: pd.DataFrame, rng) -> pd.DataFrame:
-    """Unos 160 títulos: los de Carlo Acutis (coyunturales), calendarios (estacionales) y una muestra del resto."""
+    """Unos 160 títulos: los de Carlo Acutis (venta alta por un acontecimiento), calendarios (estacionales) y una muestra del resto."""
     libros = libros[libros["precio_lista"] > 0]
-    coy = libros[libros["titulo"].str.contains("ACUTIS", case=False)].head(5).assign(clase_manual="Coyuntural")
+    coy = libros[libros["titulo"].str.contains("ACUTIS", case=False)].head(5).assign(clase_manual="")
     est = libros[libros["titulo"].str.contains("CALENDARIO|AGENDA", case=False)].head(3).assign(clase_manual="Estacional")
     resto = libros.drop(coy.index).drop(est.index)
     pat = resto[resto["categoria"].str.startswith("Patrística")].sample(60, random_state=1)
@@ -61,6 +61,8 @@ def elegir_catalogo(libros: pd.DataFrame, rng) -> pd.DataFrame:
 def perfil(fila, rng) -> str:
     if fila.clase_manual:
         return fila.clase_manual
+    if "ACUTIS" in str(fila.titulo).upper():
+        return "evento"
     return rng.choice(["regular", "intermitente", "esporadica", "sin_demanda"], p=[0.04, 0.22, 0.58, 0.16])
 
 
@@ -75,7 +77,7 @@ def demanda_mensual(tipo: str, meses: pd.PeriodIndex, rng) -> np.ndarray:
     elif tipo == "esporadica":
         for i in rng.choice(n, size=rng.integers(0, 3), replace=False):
             d[i] = 1
-    elif tipo == "Coyuntural":  # un evento que dispara la demanda y se apaga
+    elif tipo == "evento":  # un acontecimiento que dispara la demanda y la deja alta
         pico = rng.integers(3, 10)
         for i in range(n):
             d[i] = rng.poisson(max(0.3, 30 * np.exp(-abs(i - pico) / 2.5)))
@@ -108,14 +110,14 @@ def generar(catalogo: pd.DataFrame, rng) -> tuple[pd.DataFrame, pd.DataFrame, pd
     for fila in catalogo.itertuples():
         tipo = perfil(fila, rng)
         dem = demanda_mensual(tipo, meses, rng)
-        nivel = {"regular": 12, "intermitente": 5, "esporadica": 2, "sin_demanda": 3, "Coyuntural": 40, "Estacional": 0}[tipo]
-        stock = int(rng.integers(0, nivel + 1)) if tipo != "Coyuntural" else 10
+        nivel = {"regular": 12, "intermitente": 5, "esporadica": 2, "sin_demanda": 3, "evento": 40, "Estacional": 0}[tipo]
+        stock = int(rng.integers(0, nivel + 1)) if tipo != "evento" else 10
         if stock:
             mov(INICIO, fila.id, "inventario_inicial", stock)
         for i, m in enumerate(meses):
             inicio_mes = m.start_time
             # Reposición trimestral ingenua para los títulos que rotan (así la historia tiene importaciones)
-            if tipo in ("regular", "intermitente", "Coyuntural") and i % 3 == 0 and i > 0 and stock < nivel // 2:
+            if tipo in ("regular", "intermitente", "evento") and i % 3 == 0 and i > 0 and stock < nivel // 2:
                 llega = nivel - stock
                 mov(inicio_mes + pd.Timedelta(days=int(rng.integers(3, 12))), fila.id, "importacion", llega)
                 stock += llega

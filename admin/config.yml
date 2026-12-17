@@ -79,8 +79,8 @@ collections:
         label: "Inventario: tipo especial"
         widget: select
         required: false
-        options: ["", "Estacional", "Coyuntural"]
-        hint: "Estacional: calendarios y agendas (un pedido al año antes de septiembre). Coyuntural: un acontecimiento que no se repite, como la línea Carlo Acutis (se atiende por reacción). Ambos van a la categoría A. Vacío: la clase la decide el cálculo por meses con venta."
+        options: ["", "Estacional"]
+        hint: "Estacional: calendarios y agendas (un pedido al año antes de septiembre, categoría A). Vacío: la clase la decide el cálculo por meses con venta."
       - name: inventario_reemplaza
         label: "Reemplaza a (código)"
         widget: string

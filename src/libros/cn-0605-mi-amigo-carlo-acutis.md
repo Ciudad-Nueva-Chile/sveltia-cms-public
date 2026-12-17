@@ -12,7 +12,7 @@ precio_iva: 13400
 precio_neto: 11261
 portada: "/assets/portadas/CN-0605.jpg"
 destacado: true
-inventario_tipo: "Coyuntural"
+inventario_tipo: ''
 estado_comercial: ""
 oculto: false
 busqueda_sinopsis: "22-10-2026 · Ciudad Nueva Argentina"

@@ -11,10 +11,10 @@ from . import categorias as cat_mod
 from . import demanda, pedido, politica, stock
 from . import ventas as ventas_mod
 from . import importaciones as importaciones_mod
-from .config import (CATEGORIAS, CONTEOS_POR_ANIO, CORTE_ADI, CORTE_CV2, DIAS_CONSIGNACION_ANTIGUA,
+from .config import (MESES_VENTA_UNICA_ANTIGUA, CATEGORIAS, CONTEOS_POR_ANIO, CORTE_ADI, CORTE_CV2, DIAS_CONSIGNACION_ANTIGUA,
                      HISTORIA_MESES, INICIO_DEMANDA, MESES_FACTORES, MESES_LISTA_PRECIOS, MESES_TIPO_CAMBIO, Parametros,
                      ACELERACION_FACTOR, ACELERACION_MESES_PREVIOS, ACELERACION_MESES_RECIENTES, ACELERACION_MINIMO_UNIDADES,
-                     COYUNTURAL_MESES_CON_VENTA, COYUNTURAL_MESES_REVISION)
+                     MESES_VENTA_RECIENTE)
 
 
 @dataclass
@@ -36,8 +36,6 @@ class Resultado:
 
 
 AVISO_ACELERACION = "Se vende más rápido que antes: revisa si conviene pedir más que el nivel objetivo"
-AVISO_EVENTO_PERSISTE = ("Sigue vendiéndose: el evento ya no parece puntual. Revisa si conviene quitar la marca Coyuntural "
-                         "en Sveltia para que el título tenga nivel objetivo.")
 
 
 def _meses_entre(desde, hasta: pd.Timestamp) -> float:
@@ -101,7 +99,8 @@ def conteo_ciclico(t: pd.DataFrame, p: Parametros, fecha_corte: pd.Timestamp) ->
 def calcular(catalogo: pd.DataFrame, movimientos: pd.DataFrame, transito: pd.DataFrame, costos: pd.DataFrame,
              p: Parametros, fecha_corte: pd.Timestamp | None = None, envios: dict | None = None,
              hoja_ventas: pd.DataFrame | None = None, fecha_lista=None,
-             importaciones: pd.DataFrame | None = None, avisar_huerfanos: bool = True) -> Resultado:
+             importaciones: pd.DataFrame | None = None, avisar_huerfanos: bool = True,
+             categorias_previas: dict | None = None) -> Resultado:
     """movimientos ya incluye los de «Ventas»; `hoja_ventas` (la pestaña) se usa para los indicadores de venta.
     `fecha_lista`: fecha de vigencia de la lista de precios del sitio, para el aviso de caducidad.
     `importaciones`: la pestaña «Importaciones», para medir T y L y fechar el próximo embarque (sus llegadas ya vienen
@@ -181,18 +180,21 @@ def calcular(catalogo: pd.DataFrame, movimientos: pd.DataFrame, transito: pd.Dat
     filas = []
     for fila in catalogo.itertuples(index=False):
         s = serie.loc[fila.id].to_numpy(dtype=float)
-        clase, k, adi, cv2 = demanda.clasificar(s, CORTE_ADI, CORTE_CV2)
+        clase, k, adi, cv2 = demanda.clasificar(s)
         e = ex.loc[fila.id]
         bodega, transito_i = float(e["bodega"]), float(e["transito"])
         reclasificar = False
         if clase != "Sin venta neta" and bodega > 0:
-            clase_sin, _, _, _ = demanda.clasificar(serie_sin_pend.loc[fila.id].to_numpy(dtype=float), CORTE_ADI, CORTE_CV2)
+            clase_sin, _, _, _ = demanda.clasificar(serie_sin_pend.loc[fila.id].to_numpy(dtype=float))
             if clase_sin == "Sin venta neta":
                 clase, reclasificar = clase_sin, True
         manual = (getattr(fila, "clase_manual", "") or "").strip()
         if manual in demanda.CLASES_MANUALES:
             clase, reclasificar = manual, False
-        categoria = cat_mod.categoria(clase, bodega, fila.id in con_guia)
+        previa = str((categorias_previas or {}).get(fila.id, "") or "").strip()
+        unica_antigua = clase == "Esporádica" and cat_mod.venta_unica_antigua(s, MESES_VENTA_UNICA_ANTIGUA)
+        categoria = cat_mod.categoria(clase, bodega, fila.id in con_guia, unica_antigua, previa.startswith("D"),
+                                      float(e["consignacion"]))
         tasa = demanda.pronosticar(serie_pronostico.loc[fila.id].to_numpy(dtype=float), clase, p.alfa_suavizado)
         pol = politica.decidir(categoria, clase, getattr(fila, "politica_manual", ""))
         # S usa el T y el L del país de la edición del libro (origen editorial), aunque el comparador elija el otro país
@@ -219,7 +221,7 @@ def calcular(catalogo: pd.DataFrame, movimientos: pd.DataFrame, transito: pd.Dat
         if pol == "Reponer":
             sugerido = max(0, S - posicion)
         elif pol == "Reponer lo vendido":
-            sugerido = politica.reponer_lo_vendido(vendido_desde, transito_i)
+            sugerido = politica.reponer_lo_vendido(vendido_desde, transito_i, bodega)
         elif pol == "Temporada" and mes_temporada and not reemplazada:
             sugerido = max(0, temporada_u - posicion)
         else:
@@ -247,15 +249,15 @@ def calcular(catalogo: pd.DataFrame, movimientos: pd.DataFrame, transito: pd.Dat
                 alertas.append(f"Temporada: pedir entre junio y agosto ({temporada_u} vendidos la última temporada"
                                + (f", con {anteriores_id[0]}" if anteriores_id else "") + ")")
         if reclasificar:
-            alertas.append("Título C o D con solicitud del canal: pasa a B en el próximo cálculo")
-        se_acelera = clase in ("Intermitente", "Regular", "Esporádica") and demanda.acelera(
+            alertas.append("Título C con solicitud del canal: pasa a B en el próximo cálculo" if categoria == "C"
+                           else "Título D con solicitud del canal: se vende de lo que hay y no se repone")
+        if categoria == "D" and pol == "No reponer" and bodega <= 0:
+            alertas.append("Título D agotado: decide en Sveltia si sigue en el catálogo")
+        se_acelera = clase in ("Recurrente", "Esporádica") and demanda.acelera(
             s, ACELERACION_MESES_RECIENTES, ACELERACION_MESES_PREVIOS, ACELERACION_FACTOR, ACELERACION_MINIMO_UNIDADES)
         if se_acelera:
             alertas.append(AVISO_ACELERACION)
-        meses_recientes = demanda.meses_con_venta_recientes(s, COYUNTURAL_MESES_REVISION)
-        evento_persiste = clase == "Coyuntural" and demanda.evento_persiste(s, COYUNTURAL_MESES_REVISION, COYUNTURAL_MESES_CON_VENTA)
-        if evento_persiste:
-            alertas.append(AVISO_EVENTO_PERSISTE)
+        meses_recientes = demanda.meses_con_venta_recientes(s, MESES_VENTA_RECIENTE)
         dias_consig = (fecha_corte - e["consignacion_desde"]).days if not pd.isna(e["consignacion_desde"]) else 0
         if dias_consig >= DIAS_CONSIGNACION_ANTIGUA:
             alertas.append(f"Consignación abierta hace {dias_consig} días")
@@ -278,7 +280,7 @@ def calcular(catalogo: pd.DataFrame, movimientos: pd.DataFrame, transito: pd.Dat
             "politica": pol, "sugerido": int(sugerido), "vendido_desde_importacion": int(vendido_desde),
             "temporada_unidades": temporada_u, "reemplaza": reemplaza.get(fila.id, ""), "reemplazado_por": reemplazada,
             "temporada_sin_historia": bool(temporada_sin_historia), "reclasificar": reclasificar, "acelera": se_acelera,
-            "evento_persiste": evento_persiste, "meses_con_venta_recientes": meses_recientes,
+            "meses_con_venta_recientes": meses_recientes,
             "cobertura_meses": round(cobertura, 1) if math.isfinite(cobertura) else "∞",
             "ultima_salida": ultima_salida.date().isoformat() if not pd.isna(ultima_salida) else "",
             "meses_sin_salida": round(meses_sin, 1) if not math.isnan(meses_sin) else "",
